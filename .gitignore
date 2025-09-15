@@ -1,0 +1,47 @@
+# Build directories
+build/
+bin/
+obj/
+
+# Executables
+*.exe
+*.out
+*.app
+
+# Object files
+*.o
+*.obj
+
+# Libraries
+*.lib
+*.a
+*.so
+*.dylib
+*.dll
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+Makefile
+cmake_install.cmake
+compile_commands.json
+
+# Log files
+*.log
+
+# IDE files
+.vscode/
+.vs/
+*.vcxproj*
+*.sln
+*.suo
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Cache directories
+.cache/
+
+# Test executables
+test_*
