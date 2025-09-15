@@ -1,6 +1,7 @@
 #include "telemetry_analyzer.h"
 #include "key_types.h"
 #include <chrono>
+#include <cmath>
 
 using namespace KeyUtils;
 using namespace TimingUtils;
@@ -155,8 +156,8 @@ void TelemetryAnalyzer::AnalyzeKeyPress(WASDKey key, uint64_t timestamp_ns) {
 
             // Update performance stats using centralized utilities
             total_counterstrafes_++;
-            uint32_t gap_ms = NsToMs(gap_ns);
-            auto ticks = static_cast<uint32_t>(MsToTicks(gap_ms));
+            double gap_ms = static_cast<double>(NsToMs(gap_ns));
+            auto ticks = static_cast<uint32_t>(std::round(MsToTicks(gap_ms)));
             if (ticks <= 1) excellent_counterstrafes_++;
             else if (ticks <= 2) good_counterstrafes_++;
             else warning_counterstrafes_++;
@@ -165,8 +166,8 @@ void TelemetryAnalyzer::AnalyzeKeyPress(WASDKey key, uint64_t timestamp_ns) {
 }
 
 const char* TelemetryAnalyzer::GetGapRating(uint64_t gap_ns) const {
-    uint32_t gap_ms = NsToMs(gap_ns);
-    auto ticks = static_cast<uint32_t>(MsToTicks(gap_ms));
+    double gap_ms = static_cast<double>(NsToMs(gap_ns));
+    auto ticks = static_cast<uint32_t>(std::round(MsToTicks(gap_ms)));
     if (ticks == 0) return "[PERFECT: Instant counterstrafe - frame perfect!]";
     if (ticks == 1) return "[EXCELLENT: 1-tick counterstrafe - optimal timing!]";
     if (ticks <= 2) return "[GOOD: 2-tick counterstrafe - decent timing]";

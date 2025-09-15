@@ -1,6 +1,6 @@
 #pragma once
-#include <cstdint>
 #include <windows.h>
+#include "utils.h" // For app_config constants
 
 // ============================================================================
 // KEY TYPES AND UTILITIES - Performance-optimized for gaming
@@ -54,24 +54,14 @@ namespace KeyUtils {
         }
     }
 
-    // Get opposite key for counterstrafe detection
-    constexpr WASDKey GetOppositeKey(WASDKey key) noexcept {
-        switch (key) {
-            case WASDKey::A: return WASDKey::D;
-            case WASDKey::D: return WASDKey::A;
-            case WASDKey::W: return WASDKey::S;
-            case WASDKey::S: return WASDKey::W;
-            default: return WASDKey::W; // Invalid key - return something safe
-        }
+
+    // Convert milliseconds to ticks for performance calculations (precise fractional)
+    constexpr double MsToTicks(double ms) noexcept {
+        return ms / app_config::MS_PER_TICK;
     }
 
-    // Convert milliseconds to ticks for performance calculations
-    constexpr int64_t MsToTicks(int64_t ms) noexcept {
-        return ms / (1000 / 64); // MS_PER_TICK calculation
-    }
-
-    // Convert ticks to milliseconds
-    constexpr int64_t TicksToMs(int64_t ticks) noexcept {
-        return ticks * (1000 / 64); // MS_PER_TICK calculation
+    // Convert ticks to milliseconds (precise fractional)
+    constexpr double TicksToMs(double ticks) noexcept {
+        return ticks * app_config::MS_PER_TICK;
     }
 }

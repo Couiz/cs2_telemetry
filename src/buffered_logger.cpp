@@ -185,7 +185,7 @@ std::string BufferedLogger::CreateTimestampedFilename() {
 #ifdef _WIN32
     localtime_s(&local_tm, &time_val);
 #else
-    localtime_r(&time_t, &local_tm);
+    localtime_r(&time_val, &local_tm);
 #endif
 
     return std::format("cs2_telemetry_{:04d}{:02d}{:02d}_{:02d}{:02d}{:02d}_{:03d}.log",

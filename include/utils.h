@@ -19,7 +19,7 @@ constexpr uint64_t US_PER_MILLISECOND = 1000ULL;
 
 // CS2 game constants
 constexpr int64_t TICK_RATE = 64;
-constexpr int64_t MS_PER_TICK = MS_PER_SECOND / TICK_RATE; // ~15.625ms per tick
+constexpr double MS_PER_TICK = 1000.0 / 64.0; // ~15.625ms per tick
 
 // Key handling constants
 constexpr size_t WASD_KEY_COUNT = 4;
