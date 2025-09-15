@@ -1,81 +1,110 @@
 #include "keyboard_hook.h"
-#include "key_utils.h"
 
-KeyboardHook* KeyboardHook::g_pInstance = nullptr;
+KeyboardHook* KeyboardHook::instance_ = nullptr;
 
-KeyboardHook::KeyboardHook() : m_hHook(nullptr) {
-    g_pInstance = this;
+KeyboardHook::KeyboardHook() : hook_handle_(nullptr) {
+    instance_ = this;
 }
 
 KeyboardHook::~KeyboardHook() {
     Uninstall();
-    g_pInstance = nullptr;
+    instance_ = nullptr;
 }
 
-void KeyboardHook::SetCallback(std::function<void(WASDKey, KeyState, DWORD)> pfnCallback) {
-    m_pfnKeyCallback = pfnCallback;
+void KeyboardHook::SetCallback(KeyCallback callback) {
+    key_callback_ = callback;
 }
 
 bool KeyboardHook::Install() {
-    m_hHook = SetWindowsHookEx(
+    // Get module handle with error checking
+    HMODULE module_handle = GetModuleHandleW(nullptr);
+    if (!module_handle) {
+        return false;
+    }
+
+    hook_handle_ = SetWindowsHookExW(
         WH_KEYBOARD_LL,
         LowLevelKeyboardProc,
-        GetModuleHandle(nullptr),
+        module_handle,
         0
     );
-    return (m_hHook != nullptr);
+
+    // Check if hook installation failed
+    if (!hook_handle_) {
+        // Common reasons for failure:
+        // ERROR_ACCESS_DENIED (5) - Insufficient privileges
+        // ERROR_INVALID_PARAMETER (87) - Invalid parameter
+        // Note: We don't log here to maintain performance, but application can check return value
+        (void)GetLastError(); // Acknowledge error but don't store (avoiding unused variable warning)
+        return false;
+    }
+
+    return true;
 }
 
 void KeyboardHook::Uninstall() {
-    if (m_hHook) {
-        UnhookWindowsHookEx(m_hHook);
-        m_hHook = nullptr;
+    if (hook_handle_) {
+        UnhookWindowsHookEx(hook_handle_);
+        hook_handle_ = nullptr;
     }
 }
 
-void KeyboardHook::MessageLoop() {
-    MSG msg;
-    while (GetMessage(&msg, nullptr, 0, 0) > 0) {
+void KeyboardHook::RunMessageLoop() {
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         TranslateMessage(&msg);
-        DispatchMessage(&msg);
+        DispatchMessageW(&msg);
     }
 }
 
-// Optimized hook procedure - minimal latency critical path
-LRESULT CALLBACK KeyboardHook::LowLevelKeyboardProc(INT nCode, WPARAM wParam, LPARAM lParam) {
-    // Fast path - early exit for non-HC_ACTION or non-WASD
-    if (nCode != HC_ACTION || !g_pInstance || !g_pInstance->m_pfnKeyCallback) {
-        return CallNextHookEx(g_pInstance ? g_pInstance->m_hHook : nullptr, nCode, wParam, lParam);
+void KeyboardHook::Stop() {
+    PostQuitMessage(0);
+}
+
+// Ultra-fast hook procedure - gaming performance critical
+LRESULT CALLBACK KeyboardHook::LowLevelKeyboardProc(INT code, WPARAM wparam, LPARAM lparam) {
+    // Fast path: early exit for non-action codes or no instance
+    if (code != HC_ACTION || !instance_ || !instance_->key_callback_) {
+        return CallNextHookEx(nullptr, code, wparam, lparam);
     }
-    
-    PKBDLLHOOKSTRUCT pKbdStruct = (PKBDLLHOOKSTRUCT)lParam;
-    
+
+    auto* kbd_struct = reinterpret_cast<KBDLLHOOKSTRUCT*>(lparam);
+
     // Quick WASD check with early exit
-    WASDKey eKey;
-    if (!g_pInstance->IsWASDKey(pKbdStruct->vkCode, eKey)) {
-        return CallNextHookEx(g_pInstance->m_hHook, nCode, wParam, lParam);
+    WASDKey key;
+    if (!IsWASDKey(kbd_struct->vkCode, key)) {
+        return CallNextHookEx(instance_->hook_handle_, code, wparam, lparam);
     }
-    
-    // Optimized state detection
-    KeyState eState;
-    switch (wParam) {
+
+    // Fast state detection
+    KeyState state;
+    switch (wparam) {
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN:
-            eState = KeyState::PRESSED;
+            state = KeyState::PRESSED;
             break;
         case WM_KEYUP:
         case WM_SYSKEYUP:
-            eState = KeyState::RELEASED;
+            state = KeyState::RELEASED;
             break;
         default:
-            return CallNextHookEx(g_pInstance->m_hHook, nCode, wParam, lParam);
+            return CallNextHookEx(instance_->hook_handle_, code, wparam, lparam);
     }
-    
-    // Use Windows timestamp instead of expensive std::chrono
-    DWORD dwTimestamp = pKbdStruct->time;
-    
-    // Callback with minimal overhead
-    g_pInstance->m_pfnKeyCallback(eKey, eState, dwTimestamp);
-    
-    return CallNextHookEx(g_pInstance->m_hHook, nCode, wParam, lParam);
+
+    // Ultra-fast callback - must complete in <10μs - use nanosecond precision
+    uint64_t timestamp_ns = TimingUtils::GetHighResolutionTimestamp();
+    instance_->key_callback_(key, state, timestamp_ns);
+
+    return CallNextHookEx(instance_->hook_handle_, code, wparam, lparam);
+}
+
+// Optimized WASD detection
+bool KeyboardHook::IsWASDKey(DWORD vk_code, WASDKey& key) {
+    switch (vk_code) {
+        case 0x57: key = WASDKey::W; return true;
+        case 0x41: key = WASDKey::A; return true;
+        case 0x53: key = WASDKey::S; return true;
+        case 0x44: key = WASDKey::D; return true;
+        default: return false;
+    }
 }

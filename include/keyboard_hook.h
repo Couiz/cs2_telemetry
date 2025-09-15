@@ -1,33 +1,40 @@
 #pragma once
+#include "utils.h"
 #include <windows.h>
 #include <functional>
-#include "key_utils.h"
 
+// Ultra-fast keyboard hook for competitive gaming
+// Design: Minimal latency, lock-free callback
 class KeyboardHook {
 public:
+    using KeyCallback = std::function<void(WASDKey, KeyState, uint64_t)>;
+
     KeyboardHook();
     ~KeyboardHook();
-    
-    void SetCallback(std::function<void(WASDKey, KeyState, DWORD)> pfnCallback);
+
+    // Install the low-level keyboard hook
     bool Install();
+
+    // Remove the keyboard hook
     void Uninstall();
-    void MessageLoop();
+
+    // Set the callback for key events (must be ultra-fast)
+    void SetCallback(KeyCallback callback);
+
+    // Run the Windows message loop (blocking)
+    void RunMessageLoop();
+
+    // Stop the message loop
+    void Stop();
 
 private:
-    static LRESULT CALLBACK LowLevelKeyboardProc(INT nCode, WPARAM wParam, LPARAM lParam);
-    static KeyboardHook* g_pInstance;
-    
-    HHOOK m_hHook;
-    std::function<void(WASDKey, KeyState, DWORD)> m_pfnKeyCallback;
-    
-    // Optimized inline WASD detection
-    inline BOOL IsWASDKey(DWORD dwVkCode, WASDKey& eKey) const {
-        switch (dwVkCode) {
-            case 0x57: eKey = WASDKey::W; return TRUE;
-            case 0x41: eKey = WASDKey::A; return TRUE;
-            case 0x53: eKey = WASDKey::S; return TRUE;
-            case 0x44: eKey = WASDKey::D; return TRUE;
-            default: return FALSE;
-        }
-    }
+    static KeyboardHook* instance_;
+    HHOOK hook_handle_;
+    KeyCallback key_callback_;
+
+    // Ultra-fast hook procedure - critical performance path
+    static LRESULT CALLBACK LowLevelKeyboardProc(INT code, WPARAM wparam, LPARAM lparam);
+
+    // Fast WASD key detection
+    static bool IsWASDKey(DWORD vk_code, WASDKey& key);
 };

@@ -21,27 +21,17 @@ if(UNIX AND NOT APPLE)
     set(CMAKE_CXX_COMPILER x86_64-w64-mingw32-g++)
 endif()
 
-# Original executable (legacy)
-add_executable(cs2_telemetry_legacy
+# High-performance CS2 telemetry - restructured and optimized
+add_executable(cs2_telemetry
     src/main.cpp
     src/keyboard_hook.cpp
-    src/telemetry.cpp
-    src/visualizer.cpp)
-
-# Modern C++20 executable
-add_executable(cs2_telemetry
-    src/main_modern.cpp
-    src/core/telemetry_analyzer.cpp
-    src/implementations/windows_keyboard_hook.cpp
-    src/implementations/buffered_file_logger.cpp
-    src/implementations/console_visualizer.cpp
-    src/implementations/null_visualizer.cpp
-    src/implementations/console_logger.cpp)
+    src/telemetry_analyzer.cpp
+    src/buffered_logger.cpp)
 
 # Windows-specific libraries and settings
 if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Windows")
     target_link_libraries(cs2_telemetry user32)
-    
+
     # Static linking for MinGW builds
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         set_target_properties(cs2_telemetry PROPERTIES
