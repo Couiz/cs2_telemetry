@@ -58,17 +58,17 @@ cs2_telemetry.exe --headless # Silent mode for streaming/recording
 
 ```
 CS2 Counterstrafe Telemetry - High Performance Edition
-Format: HH:MM:SS.mmm.μμμ KEY:STATE | ANALYSIS
+Format: YYYY-MM-DDTHH:MM:SS.ssssss KEY:STATE | ANALYSIS
 =============================================
 
-09:11:45.786.123 D:PRESS
-09:11:46.124.456 W:PRESS
-09:11:46.124.789 D:RELEASE
-    -> GAP D->A: 12456μs [EXCELLENT: 1-tick counterstrafe - optimal timing!]
-09:11:46.139.245 A:PRESS
-09:11:46.421.678 W:RELEASE
-09:11:46.438.901 S:PRESS
-    -> GAP W->S: 17223μs [GOOD: 2-tick counterstrafe - decent timing]
+2025-09-15T09:11:45.786123 D:PRESS
+2025-09-15T09:11:46.124456 W:PRESS
+2025-09-15T09:11:46.124789 D:RELEASE
+    -> GAP D->A: 12.456ms [EXCELLENT: 1-tick counterstrafe - optimal timing!]
+2025-09-15T09:11:46.139245 A:PRESS
+2025-09-15T09:11:46.421678 W:RELEASE
+2025-09-15T09:11:46.438901 S:PRESS
+    -> GAP W->S: 17.223ms [GOOD: 2-tick counterstrafe - decent timing]
 
 =============================================
 SESSION SUMMARY

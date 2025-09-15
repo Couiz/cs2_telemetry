@@ -1,7 +1,55 @@
 #pragma once
 #include "utils.h"
+#include "key_types.h"
 #include <windows.h>
 #include <functional>
+
+// RAII wrapper for Windows hook handle
+class HookHandle {
+private:
+    HHOOK handle_;
+
+public:
+    HookHandle(HHOOK h = nullptr) noexcept : handle_(h) {}
+    ~HookHandle() noexcept {
+        if (handle_) {
+            UnhookWindowsHookEx(handle_);
+        }
+    }
+
+    // Move-only type
+    HookHandle(HookHandle&& other) noexcept : handle_(other.handle_) {
+        other.handle_ = nullptr;
+    }
+
+    HookHandle& operator=(HookHandle&& other) noexcept {
+        if (this != &other) {
+            if (handle_) {
+                UnhookWindowsHookEx(handle_);
+            }
+            handle_ = other.handle_;
+            other.handle_ = nullptr;
+        }
+        return *this;
+    }
+
+    // Disable copy
+    HookHandle(const HookHandle&) = delete;
+    HookHandle& operator=(const HookHandle&) = delete;
+
+    // Accessors
+    operator HHOOK() const noexcept { return handle_; }
+    HHOOK get() const noexcept { return handle_; }
+    bool valid() const noexcept { return handle_ != nullptr; }
+
+    // Reset with new handle
+    void reset(HHOOK h = nullptr) noexcept {
+        if (handle_) {
+            UnhookWindowsHookEx(handle_);
+        }
+        handle_ = h;
+    }
+};
 
 // Ultra-fast keyboard hook for competitive gaming
 // Design: Minimal latency, lock-free callback
@@ -29,7 +77,7 @@ public:
 
 private:
     static KeyboardHook* instance_;
-    HHOOK hook_handle_;
+    HookHandle hook_handle_;
     KeyCallback key_callback_;
 
     // Ultra-fast hook procedure - critical performance path

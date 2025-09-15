@@ -1,10 +1,14 @@
 #pragma once
 #include "utils.h"
+#include "key_types.h"
 #include <array>
 #include <atomic>
 #include <thread>
 #include <functional>
 #include <optional>
+
+// Import config constants for cleaner code
+using namespace app_config;
 
 // Lock-free key event for ring buffer - nanosecond precision
 struct KeyEvent {
@@ -60,17 +64,14 @@ public:
 
 private:
     // Lock-free ring buffer for key events with compile-time size validation
-    static constexpr size_t BUFFER_SIZE = 1024;
-    static_assert(BUFFER_SIZE > 0 && (BUFFER_SIZE & (BUFFER_SIZE - 1)) == 0,
-                  "BUFFER_SIZE must be a power of 2 for optimal performance");
-    std::array<KeyEvent, BUFFER_SIZE> event_buffer_;
+    std::array<KeyEvent, RING_BUFFER_SIZE> event_buffer_;
     std::atomic<size_t> write_pos_{0};
     std::atomic<size_t> read_pos_{0};
 
     // Key state tracking - nanosecond precision
-    std::array<bool, 4> pressed_{false, false, false, false};
-    std::array<uint64_t, 4> press_time_{0, 0, 0, 0};
-    std::array<uint64_t, 4> release_time_{0, 0, 0, 0};
+    std::array<bool, WASD_KEY_COUNT> pressed_{false, false, false, false};
+    std::array<uint64_t, WASD_KEY_COUNT> press_time_{0, 0, 0, 0};
+    std::array<uint64_t, WASD_KEY_COUNT> release_time_{0, 0, 0, 0};
 
     // Performance statistics
     std::atomic<int> total_counterstrafes_{0};

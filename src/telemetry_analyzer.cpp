@@ -1,8 +1,10 @@
 #include "telemetry_analyzer.h"
+#include "key_types.h"
 #include <chrono>
 
 using namespace KeyUtils;
 using namespace TimingUtils;
+using namespace app_config;
 
 TelemetryAnalyzer::TelemetryAnalyzer() = default;
 
@@ -33,7 +35,7 @@ void TelemetryAnalyzer::SetKeyLogCallback(KeyLogCallback callback) {
 // Ultra-fast lock-free key event capture
 void TelemetryAnalyzer::OnKeyEvent(WASDKey key, KeyState state, uint64_t timestamp_ns) {
     size_t current_write = write_pos_.load(std::memory_order_relaxed);
-    size_t next_write = (current_write + 1) % BUFFER_SIZE;
+    size_t next_write = (current_write + 1) % RING_BUFFER_SIZE;
 
     // Check if buffer is full (rare case)
     if (next_write == read_pos_.load(std::memory_order_acquire)) {
@@ -68,14 +70,14 @@ void TelemetryAnalyzer::AnalysisThreadMain() {
         // Process all available events
         while (current_read != current_write) {
             ProcessKeyEvent(event_buffer_[current_read]);
-            current_read = (current_read + 1) % BUFFER_SIZE;
+            current_read = (current_read + 1) % RING_BUFFER_SIZE;
         }
 
         // Update read position
         read_pos_.store(current_read, std::memory_order_release);
 
         // Small sleep to prevent busy waiting
-        std::this_thread::sleep_for(std::chrono::microseconds(500));
+        std::this_thread::sleep_for(std::chrono::microseconds(ANALYSIS_THREAD_SLEEP_US));
     }
 }
 
@@ -136,7 +138,7 @@ void TelemetryAnalyzer::AnalyzeKeyPress(WASDKey key, uint64_t timestamp_ns) {
     } else if (release_time_[opposite_idx] > 0 && release_time_[opposite_idx] <= timestamp_ns) {
         // Check for counterstrafe gap
         uint64_t gap_ns = timestamp_ns - release_time_[opposite_idx];
-        if (gap_ns <= 1000000000ULL) { // Only analyze gaps under 1 second
+        if (gap_ns <= MAX_ANALYSIS_GAP_NS) { // Only analyze gaps under 1 second
             const char* rating = GetGapRating(gap_ns);
             if (analysis_log_callback_) {
                 AnalysisResult result = {

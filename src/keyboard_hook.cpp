@@ -1,14 +1,15 @@
 #include "keyboard_hook.h"
+#include "key_types.h"
 #include <iostream>
 
 KeyboardHook* KeyboardHook::instance_ = nullptr;
 
-KeyboardHook::KeyboardHook() : hook_handle_(nullptr) {
+KeyboardHook::KeyboardHook() {
     instance_ = this;
 }
 
 KeyboardHook::~KeyboardHook() {
-    Uninstall();
+    // HookHandle destructor will automatically clean up
     instance_ = nullptr;
 }
 
@@ -23,7 +24,7 @@ bool KeyboardHook::Install() {
         return false;
     }
 
-    hook_handle_ = SetWindowsHookExW(
+    HHOOK raw_handle = SetWindowsHookExW(
         WH_KEYBOARD_LL,
         LowLevelKeyboardProc,
         module_handle,
@@ -31,25 +32,23 @@ bool KeyboardHook::Install() {
     );
 
     // Check if hook installation failed
-    if (!hook_handle_) {
+    if (!raw_handle) {
         // Common reasons for failure:
         // ERROR_ACCESS_DENIED (5) - Insufficient privileges
         // ERROR_INVALID_PARAMETER (87) - Invalid parameter
-        // Note: We don't log here to maintain performance, but application can check return value
         DWORD error = GetLastError();
-        // Print to stderr for diagnostics - safe since this is setup phase
         std::cerr << "Hook installation failed with error: " << error << std::endl;
         return false;
     }
 
+    // Transfer ownership to RAII wrapper
+    hook_handle_.reset(raw_handle);
     return true;
 }
 
 void KeyboardHook::Uninstall() {
-    if (hook_handle_) {
-        UnhookWindowsHookEx(hook_handle_);
-        hook_handle_ = nullptr;
-    }
+    // RAII wrapper will automatically clean up when reset
+    hook_handle_.reset();
 }
 
 void KeyboardHook::RunMessageLoop() {
@@ -76,7 +75,7 @@ LRESULT CALLBACK KeyboardHook::LowLevelKeyboardProc(INT code, WPARAM wparam, LPA
     // Quick WASD check with early exit
     WASDKey key;
     if (!IsWASDKey(kbd_struct->vkCode, key)) {
-        return CallNextHookEx(instance_->hook_handle_, code, wparam, lparam);
+        return CallNextHookEx(instance_->hook_handle_.get(), code, wparam, lparam);
     }
 
     // Fast state detection
@@ -91,14 +90,15 @@ LRESULT CALLBACK KeyboardHook::LowLevelKeyboardProc(INT code, WPARAM wparam, LPA
             state = KeyState::RELEASED;
             break;
         default:
-            return CallNextHookEx(instance_->hook_handle_, code, wparam, lparam);
+            return CallNextHookEx(instance_->hook_handle_.get(), code, wparam, lparam);
     }
 
     // Ultra-fast callback - must complete in <10μs - use nanosecond precision
-    uint64_t timestamp_ns = TimingUtils::GetHighResolutionTimestamp();
+    auto timestamp_opt = TimingUtils::GetHighResolutionTimestamp();
+    uint64_t timestamp_ns = timestamp_opt.value_or(TimingUtils::GetFallbackTimestamp());
     instance_->key_callback_(key, state, timestamp_ns);
 
-    return CallNextHookEx(instance_->hook_handle_, code, wparam, lparam);
+    return CallNextHookEx(instance_->hook_handle_.get(), code, wparam, lparam);
 }
 
 // Optimized WASD detection

@@ -1,5 +1,6 @@
 #pragma once
 #include "utils.h"
+#include "key_types.h"
 #include "telemetry_analyzer.h"
 #include <string>
 #include <fstream>
@@ -8,6 +9,9 @@
 #include <queue>
 #include <mutex>
 #include <condition_variable>
+
+// Import config constants for cleaner code
+using namespace app_config;
 
 // Async buffered logger - zero impact on hook performance
 class BufferedLogger {
@@ -37,7 +41,61 @@ private:
         std::string data;
     };
 
-    std::ofstream log_file_;
+    // RAII file wrapper for better resource management
+    class LogFile {
+    private:
+        std::ofstream file_;
+        std::string filename_;
+
+    public:
+        LogFile() = default;
+        ~LogFile() noexcept {
+            if (file_.is_open()) {
+                file_.flush();
+                file_.close();
+            }
+        }
+
+        // Move-only type
+        LogFile(LogFile&& other) noexcept : file_(std::move(other.file_)), filename_(std::move(other.filename_)) {}
+        LogFile& operator=(LogFile&& other) noexcept {
+            if (this != &other) {
+                if (file_.is_open()) {
+                    file_.close();
+                }
+                file_ = std::move(other.file_);
+                filename_ = std::move(other.filename_);
+            }
+            return *this;
+        }
+
+        // Disable copy
+        LogFile(const LogFile&) = delete;
+        LogFile& operator=(const LogFile&) = delete;
+
+        bool open(const std::string& filename) {
+            filename_ = filename;
+            file_.open(filename, std::ios::out | std::ios::trunc);
+            return file_.is_open();
+        }
+
+        bool is_open() const noexcept { return file_.is_open(); }
+        void flush() { if (file_.is_open()) file_.flush(); }
+        void close() noexcept { if (file_.is_open()) file_.close(); }
+
+        template<typename T>
+        std::ofstream& operator<<(const T& data) {
+            if (file_.is_open()) {
+                file_ << data;
+            }
+            return file_;
+        }
+
+        std::ofstream& stream() { return file_; }
+        const std::string& filename() const noexcept { return filename_; }
+    };
+
+    LogFile log_file_;
     bool headless_;
     DWORD session_start_time_;
 
@@ -49,8 +107,6 @@ private:
     std::condition_variable queue_condition_;
 
     // Buffer management
-    static constexpr size_t FLUSH_THRESHOLD = 50; // Events before forced flush
-    static constexpr size_t FLUSH_INTERVAL_MS = 1000; // Max time before flush
     size_t pending_events_{0};
 
     // Logging thread main loop
@@ -62,7 +118,7 @@ private:
     // Create timestamped filename
     std::string CreateTimestampedFilename();
 
-    // Format timestamp as HH:MM:SS.mmm
+    // Format timestamp as ISO 8601 (YYYY-MM-DDTHH:MM:SS.ssssss)
     std::string FormatTimestamp(uint64_t timestamp_ns) const;
 
     // Add entry to queue (thread-safe)

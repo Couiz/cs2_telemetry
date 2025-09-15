@@ -24,6 +24,9 @@ endif()
 # High-performance CS2 telemetry - restructured and optimized
 add_executable(cs2_telemetry
     src/main.cpp
+    src/application.cpp
+    src/config.cpp
+    src/error.cpp
     src/keyboard_hook.cpp
     src/telemetry_analyzer.cpp
     src/buffered_logger.cpp)
