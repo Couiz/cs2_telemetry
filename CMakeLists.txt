@@ -8,7 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Enable all warnings and treat warnings as errors for high code quality
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    add_compile_options(-Wall -Wextra -Wpedantic -Werror -Wconversion -Wsign-conversion)
+    add_compile_options(-Wall -Wextra -Wpedantic -Werror -Wconversion -Wsign-conversion -Wshadow -Wfloat-equal -Wnull-dereference)
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     add_compile_options(/W4 /WX)
 endif()
@@ -41,8 +41,8 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Windows")
     # Always optimize for competitive gaming
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         set_target_properties(cs2_telemetry PROPERTIES
-            COMPILE_FLAGS "-O3 -march=native -flto")
-        set_property(TARGET cs2_telemetry APPEND_STRING PROPERTY
+            COMPILE_FLAGS "-O3 -march=native -flto -fno-exceptions")
+        set_property(TARGET cs2_telemetry APPEND_STRING PROPERTY 
             LINK_FLAGS " -O3 -flto")
     endif()
 endif()

@@ -148,6 +148,9 @@ void TelemetryAnalyzer::AnalyzeKeyPress(WASDKey key, uint64_t timestamp_ns) {
                 analysis_log_callback_(result);
             }
 
+            // Reset release time after use to prevent stale data
+            release_time_[opposite_idx] = 0;
+
             // Update performance stats using centralized utilities
             total_counterstrafes_++;
             uint32_t gap_ms = NsToMs(gap_ns);

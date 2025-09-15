@@ -1,4 +1,5 @@
 #include "keyboard_hook.h"
+#include <iostream>
 
 KeyboardHook* KeyboardHook::instance_ = nullptr;
 
@@ -35,7 +36,9 @@ bool KeyboardHook::Install() {
         // ERROR_ACCESS_DENIED (5) - Insufficient privileges
         // ERROR_INVALID_PARAMETER (87) - Invalid parameter
         // Note: We don't log here to maintain performance, but application can check return value
-        (void)GetLastError(); // Acknowledge error but don't store (avoiding unused variable warning)
+        DWORD error = GetLastError();
+        // Print to stderr for diagnostics - safe since this is setup phase
+        std::cerr << "Hook installation failed with error: " << error << std::endl;
         return false;
     }
 

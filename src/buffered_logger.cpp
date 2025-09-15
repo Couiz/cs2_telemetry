@@ -170,7 +170,7 @@ void BufferedLogger::ProcessLogEntry(const LogEntry& entry) {
     log_file_ << entry.data;
 
     // Also output to console if not headless
-    if (!headless_ && entry.type == LogEntry::KEYPRESS) {
+    if (!headless_) {
         std::cout << entry.data;
     }
 }

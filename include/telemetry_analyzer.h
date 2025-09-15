@@ -73,12 +73,12 @@ private:
     std::array<uint64_t, 4> release_time_{0, 0, 0, 0};
 
     // Performance statistics
-    mutable std::atomic<int> total_counterstrafes_{0};
-    mutable std::atomic<int> excellent_counterstrafes_{0};
-    mutable std::atomic<int> good_counterstrafes_{0};
-    mutable std::atomic<int> warning_counterstrafes_{0};
-    mutable std::atomic<int> error_overlaps_{0};
-    mutable std::atomic<size_t> dropped_events_{0};
+    std::atomic<int> total_counterstrafes_{0};
+    std::atomic<int> excellent_counterstrafes_{0};
+    std::atomic<int> good_counterstrafes_{0};
+    std::atomic<int> warning_counterstrafes_{0};
+    std::atomic<int> error_overlaps_{0};
+    std::atomic<size_t> dropped_events_{0};
 
     // Analysis thread
     std::thread analysis_thread_;

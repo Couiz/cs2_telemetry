@@ -4,15 +4,25 @@
 
 // High-resolution timing utilities for nanosecond precision
 namespace TimingUtils {
+    // Cached frequency for performance
+    inline uint64_t GetPerformanceFrequency() {
+        static LARGE_INTEGER frequency{};
+        static bool initialized = false;
+        if (!initialized) {
+            QueryPerformanceFrequency(&frequency);
+            initialized = true;
+        }
+        return static_cast<uint64_t>(frequency.QuadPart);
+    }
+
     // Get high-resolution timestamp in nanoseconds
     inline uint64_t GetHighResolutionTimestamp() {
-        LARGE_INTEGER frequency, counter;
-        QueryPerformanceFrequency(&frequency);
+        LARGE_INTEGER counter;
         QueryPerformanceCounter(&counter);
-
+        uint64_t freq = GetPerformanceFrequency();
         // Convert to nanoseconds: (counter * 1,000,000,000) / frequency
         // Use static_cast to handle sign conversion safely
-        return (static_cast<uint64_t>(counter.QuadPart) * 1000000000ULL) / static_cast<uint64_t>(frequency.QuadPart);
+        return (static_cast<uint64_t>(counter.QuadPart) * 1000000000ULL) / freq;
     }
 
     // Timing conversion utilities - all in one place for DRY principle
