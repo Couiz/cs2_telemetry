@@ -17,10 +17,17 @@ Telemetry::Telemetry(bool headless_mode) : headless_mode(headless_mode) {
     
     std::tm* local_tm = std::localtime(&time_t);
     
-    char timestamp_filename[64];
-    sprintf(timestamp_filename, "cs2_telemetry_%04d%02d%02d_%02d%02d%02d_%03lld.log",
-            local_tm->tm_year + 1900, local_tm->tm_mon + 1, local_tm->tm_mday,
-            local_tm->tm_hour, local_tm->tm_min, local_tm->tm_sec, ms);
+    char timestamp_filename[128];  // Increased size for safety
+    int result = snprintf(timestamp_filename, sizeof(timestamp_filename),
+                         "cs2_telemetry_%04d%02d%02d_%02d%02d%02d_%03lld.log",
+                         local_tm->tm_year + 1900, local_tm->tm_mon + 1, local_tm->tm_mday,
+                         local_tm->tm_hour, local_tm->tm_min, local_tm->tm_sec, ms);
+
+    if (result < 0 || result >= static_cast<int>(sizeof(timestamp_filename))) {
+        // Fallback to simple filename if formatting fails
+        strncpy(timestamp_filename, "cs2_telemetry_error.log", sizeof(timestamp_filename) - 1);
+        timestamp_filename[sizeof(timestamp_filename) - 1] = '\0';
+    }
     
     log_file.open(timestamp_filename, std::ios::out | std::ios::trunc);
     if (log_file.is_open()) {
@@ -124,9 +131,16 @@ void Telemetry::LogEvent(const KeyEvent& event) {
     char key_char = KeyToChar(event.key);
     const char* state_str = (event.state == KeyState::PRESSED) ? "PRESS" : "RELEASE";
     
-    char buffer[64];
-    sprintf(buffer, "[%10lld] %c:%s\n", event.timestamp_ms, key_char, state_str);
-    log_file << buffer;
+    char buffer[128];  // Increased size for safety
+    int result = snprintf(buffer, sizeof(buffer), "[%10lld] %c:%s\n",
+                         event.timestamp_ms, key_char, state_str);
+
+    if (result > 0 && result < static_cast<int>(sizeof(buffer))) {
+        log_file << buffer;
+    } else {
+        // Fallback logging on format error
+        log_file << "[ERROR] Failed to format log entry\n";
+    }
     log_file.flush();
 }
 
