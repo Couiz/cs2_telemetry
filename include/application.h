@@ -13,11 +13,11 @@
 
 class Application {
 private:
-    std::unique_ptr<KeyboardHook> hook_;
-    std::unique_ptr<TelemetryAnalyzer> analyzer_;
-    std::unique_ptr<BufferedLogger> logger_;
-    DWORD session_start_time_;
-    bool headless_;
+    std::unique_ptr<KeyboardHook> m_hook;
+    std::unique_ptr<TelemetryAnalyzer> m_analyzer;
+    std::unique_ptr<BufferedLogger> m_logger;
+    DWORD m_session_start_time;
+    bool m_headless;
 
 public:
     explicit Application(bool headless = false);

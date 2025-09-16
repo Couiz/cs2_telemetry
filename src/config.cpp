@@ -7,19 +7,19 @@ bool ConfigManager::load_from_args(int argc, char* argv[]) {
         std::string arg = argv[i];
 
         if (arg == "--quiet" || arg == "--headless") {
-            config_.headless = true;
+            m_config.headless = true;
         }
         else if (arg == "--log-dir" && i + 1 < argc) {
-            config_.log_directory = argv[++i];
+            m_config.log_directory = argv[++i];
         }
         else if (arg == "--log-prefix" && i + 1 < argc) {
-            config_.log_filename_prefix = argv[++i];
+            m_config.log_filename_prefix = argv[++i];
         }
         else if (arg == "--no-detailed-logging") {
-            config_.enable_detailed_logging = false;
+            m_config.enable_detailed_logging = false;
         }
         else if (arg == "--no-performance-stats") {
-            config_.enable_performance_stats = false;
+            m_config.enable_performance_stats = false;
         }
         else if (arg == "--help" || arg == "-h") {
             std::cout << "CS2 Counterstrafe Telemetry - High Performance Edition\n";
@@ -36,5 +36,5 @@ bool ConfigManager::load_from_args(int argc, char* argv[]) {
         }
     }
 
-    return config_.validate();
+    return m_config.validate();
 }

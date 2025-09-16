@@ -20,16 +20,16 @@ enum class ErrorCode {
 class Error {
 public:
     Error() = default;
-    Error(ErrorCode code) : code_(code) {}
+    Error(ErrorCode code) : m_code(code) {}
     Error(ErrorCode code, std::string message)
-        : code_(code), message_(std::move(message)) {}
+        : m_code(code), m_message(std::move(message)) {}
 
     // Conversion to bool for error checking
-    explicit operator bool() const noexcept { return code_ != ErrorCode::SUCCESS; }
+    explicit operator bool() const noexcept { return m_code != ErrorCode::SUCCESS; }
 
     // Accessors
-    ErrorCode code() const noexcept { return code_; }
-    const std::string& message() const noexcept { return message_; }
+    ErrorCode code() const noexcept { return m_code; }
+    const std::string& message() const noexcept { return m_message; }
 
     // Static error creation for performance
     static Error success() { return Error(ErrorCode::SUCCESS); }
@@ -54,8 +54,8 @@ public:
     std::string to_string() const;
 
 private:
-    ErrorCode code_ = ErrorCode::SUCCESS;
-    std::string message_;
+    ErrorCode m_code = ErrorCode::SUCCESS;
+    std::string m_message;
 };
 
 // Helper macros for performance-critical code (no overhead in success case)

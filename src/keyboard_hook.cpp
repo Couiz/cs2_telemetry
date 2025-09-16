@@ -2,19 +2,19 @@
 #include "key_types.h"
 #include <iostream>
 
-KeyboardHook* KeyboardHook::instance_ = nullptr;
+KeyboardHook* KeyboardHook::s_instance = nullptr;
 
 KeyboardHook::KeyboardHook() {
-    instance_ = this;
+    s_instance = this;
 }
 
 KeyboardHook::~KeyboardHook() {
     // HookHandle destructor will automatically clean up
-    instance_ = nullptr;
+    s_instance = nullptr;
 }
 
 void KeyboardHook::SetCallback(KeyCallback callback) {
-    key_callback_ = callback;
+    m_key_callback = callback;
 }
 
 bool KeyboardHook::Install() {
@@ -42,13 +42,13 @@ bool KeyboardHook::Install() {
     }
 
     // Transfer ownership to RAII wrapper
-    hook_handle_.reset(raw_handle);
+    m_hook_handle.reset(raw_handle);
     return true;
 }
 
 void KeyboardHook::Uninstall() {
     // RAII wrapper will automatically clean up when reset
-    hook_handle_.reset();
+    m_hook_handle.reset();
 }
 
 void KeyboardHook::RunMessageLoop() {
@@ -66,7 +66,7 @@ void KeyboardHook::Stop() {
 // Ultra-fast hook procedure - gaming performance critical
 LRESULT CALLBACK KeyboardHook::LowLevelKeyboardProc(INT code, WPARAM wparam, LPARAM lparam) {
     // Fast path: early exit for non-action codes or no instance
-    if (code != HC_ACTION || !instance_ || !instance_->key_callback_) {
+    if (code != HC_ACTION || !s_instance || !s_instance->m_key_callback) {
         return CallNextHookEx(nullptr, code, wparam, lparam);
     }
 
@@ -75,7 +75,7 @@ LRESULT CALLBACK KeyboardHook::LowLevelKeyboardProc(INT code, WPARAM wparam, LPA
     // Quick WASD check with early exit
     WASDKey key;
     if (!IsWASDKey(kbd_struct->vkCode, key)) {
-        return CallNextHookEx(instance_->hook_handle_.get(), code, wparam, lparam);
+        return CallNextHookEx(s_instance->m_hook_handle.get(), code, wparam, lparam);
     }
 
     // Fast state detection
@@ -90,15 +90,15 @@ LRESULT CALLBACK KeyboardHook::LowLevelKeyboardProc(INT code, WPARAM wparam, LPA
             state = KeyState::RELEASED;
             break;
         default:
-            return CallNextHookEx(instance_->hook_handle_.get(), code, wparam, lparam);
+            return CallNextHookEx(s_instance->m_hook_handle.get(), code, wparam, lparam);
     }
 
     // Ultra-fast callback - must complete in <10μs - use nanosecond precision
     auto timestamp_opt = TimingUtils::GetHighResolutionTimestamp();
     uint64_t timestamp_ns = timestamp_opt.value_or(TimingUtils::GetFallbackTimestamp());
-    instance_->key_callback_(key, state, timestamp_ns);
+    s_instance->m_key_callback(key, state, timestamp_ns);
 
-    return CallNextHookEx(instance_->hook_handle_.get(), code, wparam, lparam);
+    return CallNextHookEx(s_instance->m_hook_handle.get(), code, wparam, lparam);
 }
 
 // Optimized WASD detection

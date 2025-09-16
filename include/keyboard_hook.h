@@ -7,28 +7,28 @@
 // RAII wrapper for Windows hook handle
 class HookHandle {
 private:
-    HHOOK handle_;
+    HHOOK m_handle;
 
 public:
-    HookHandle(HHOOK h = nullptr) noexcept : handle_(h) {}
+    HookHandle(HHOOK h = nullptr) noexcept : m_handle(h) {}
     ~HookHandle() noexcept {
-        if (handle_) {
-            UnhookWindowsHookEx(handle_);
+        if (m_handle) {
+            UnhookWindowsHookEx(m_handle);
         }
     }
 
     // Move-only type
-    HookHandle(HookHandle&& other) noexcept : handle_(other.handle_) {
-        other.handle_ = nullptr;
+    HookHandle(HookHandle&& other) noexcept : m_handle(other.m_handle) {
+        other.m_handle = nullptr;
     }
 
     HookHandle& operator=(HookHandle&& other) noexcept {
         if (this != &other) {
-            if (handle_) {
-                UnhookWindowsHookEx(handle_);
+            if (m_handle) {
+                UnhookWindowsHookEx(m_handle);
             }
-            handle_ = other.handle_;
-            other.handle_ = nullptr;
+            m_handle = other.m_handle;
+            other.m_handle = nullptr;
         }
         return *this;
     }
@@ -38,16 +38,16 @@ public:
     HookHandle& operator=(const HookHandle&) = delete;
 
     // Accessors
-    operator HHOOK() const noexcept { return handle_; }
-    HHOOK get() const noexcept { return handle_; }
-    bool valid() const noexcept { return handle_ != nullptr; }
+    operator HHOOK() const noexcept { return m_handle; }
+    HHOOK get() const noexcept { return m_handle; }
+    bool valid() const noexcept { return m_handle != nullptr; }
 
     // Reset with new handle
     void reset(HHOOK h = nullptr) noexcept {
-        if (handle_) {
-            UnhookWindowsHookEx(handle_);
+        if (m_handle) {
+            UnhookWindowsHookEx(m_handle);
         }
-        handle_ = h;
+        m_handle = h;
     }
 };
 
@@ -76,9 +76,9 @@ public:
     void Stop();
 
 private:
-    static KeyboardHook* instance_;
-    HookHandle hook_handle_;
-    KeyCallback key_callback_;
+    static KeyboardHook* s_instance;
+    HookHandle m_hook_handle;
+    KeyCallback m_key_callback;
 
     // Ultra-fast hook procedure - critical performance path
     static LRESULT CALLBACK LowLevelKeyboardProc(INT code, WPARAM wparam, LPARAM lparam);

@@ -59,9 +59,9 @@ std::format("Key: {}", key); // string formatting
 ### Core Requirements
 ```cpp
 // ✅ std::atomic with explicit memory ordering
-std::atomic<bool> shutdown_{false};
-shutdown_.store(true, std::memory_order_release);
-bool should_exit = shutdown_.load(std::memory_order_acquire);
+std::atomic<bool> m_shutdown{false};
+m_shutdown.store(true, std::memory_order_release);
+bool should_exit = m_shutdown.load(std::memory_order_acquire);
 
 // ✅ constexpr for compile-time computation  
 constexpr size_t BUFFER_SIZE = 1024;
@@ -70,41 +70,41 @@ constexpr uint64_t NANOSECONDS_PER_SECOND = 1000000000ULL;
 // ✅ std::optional for safe returns
 std::optional<KeyEvent> PopEvent() {
     if (empty()) return std::nullopt;
-    return events_[read_idx_++];
+    return m_events[m_read_idx++];
 }
 
 // ✅ std::array for fixed-size collections
-std::array<KeyEvent, 1024> buffer_;  // NOT std::vector
+std::array<KeyEvent, 1024> m_buffer;  // NOT std::vector
 
 // ✅ alignas for cache optimization
-alignas(64) std::atomic<size_t> write_idx_{0};
-alignas(64) std::atomic<size_t> read_idx_{0};
+alignas(64) std::atomic<size_t> m_write_idx{0};
+alignas(64) std::atomic<size_t> m_read_idx{0};
 ```
 
 ### RAII Resource Management
 ```cpp
 // ✅ Automatic Windows handle cleanup
 class WindowsHook {
-    HHOOK hook_handle_ = nullptr;
+    HHOOK m_hook_handle = nullptr;
 
 public:
     WindowsHook(int hook_type, HOOKPROC proc) {
-        hook_handle_ = SetWindowsHookEx(hook_type, proc, nullptr, 0);
+        m_hook_handle = SetWindowsHookEx(hook_type, proc, nullptr, 0);
     }
     
     ~WindowsHook() {
-        if (hook_handle_) {
-            UnhookWindowsHookEx(hook_handle_);
+        if (m_hook_handle) {
+            UnhookWindowsHookEx(m_hook_handle);
         }
     }
     
-    bool IsValid() const { return hook_handle_ != nullptr; }
+    bool IsValid() const { return m_hook_handle != nullptr; }
     
     // Non-copyable, moveable
     WindowsHook(const WindowsHook&) = delete;
     WindowsHook& operator=(const WindowsHook&) = delete;
-    WindowsHook(WindowsHook&& other) noexcept : hook_handle_(other.hook_handle_) {
-        other.hook_handle_ = nullptr;
+    WindowsHook(WindowsHook&& other) noexcept : m_hook_handle(other.m_hook_handle) {
+        other.m_hook_handle = nullptr;
     }
 };
 ```
@@ -159,22 +159,22 @@ struct alignas(16) KeyEvent {  // 16-byte aligned
 // ✅ Template specialization for performance
 template<typename T, size_t Size>
 class RingBuffer {
-    std::array<T, Size> data_;
-    alignas(64) std::atomic<size_t> write_idx_{0};
-    alignas(64) std::atomic<size_t> read_idx_{0};
+    std::array<T, Size> m_data;
+    alignas(64) std::atomic<size_t> m_write_idx{0};
+    alignas(64) std::atomic<size_t> m_read_idx{0};
     
 public:
     bool Push(const T& item) noexcept {
         // Lock-free implementation
-        size_t write_pos = write_idx_.load(std::memory_order_acquire);
+        size_t write_pos = m_write_idx.load(std::memory_order_acquire);
         size_t next_write = (write_pos + 1) % Size;
         
-        if (next_write == read_idx_.load(std::memory_order_acquire)) {
+        if (next_write == m_read_idx.load(std::memory_order_acquire)) {
             return false; // Full
         }
         
-        data_[write_pos] = item;
-        write_idx_.store(next_write, std::memory_order_release);
+        m_data[write_pos] = item;
+        m_write_idx.store(next_write, std::memory_order_release);
         return true;
     }
 };
@@ -186,10 +186,10 @@ public:
 ```cpp
 // ✅ Clear, performance-oriented names
 class KeyboardHook {
-    std::array<KeyEvent, 1024> event_buffer_;
-    std::atomic<size_t> write_index_{0};
-    std::atomic<size_t> read_index_{0};
-    std::atomic<bool> shutdown_requested_{false};
+    std::array<KeyEvent, 1024> m_event_buffer;
+    std::atomic<size_t> m_write_index{0};
+    std::atomic<size_t> m_read_index{0};
+    std::atomic<bool> m_shutdown_requested{false};
 
 public:
     bool PushKeyEvent(const KeyEvent& event) noexcept;
@@ -258,11 +258,13 @@ src/
 ### Functions/Methods
 - PascalCase: `Initialize()`, `ProcessEvent()`, `GetTimestamp()`
 - Boolean getters: `IsRunning()`, `HasEvents()`
-- Private members: `process_event_()`, `buffer_size_`
+- Private functions: `ProcessEventInternal()`, `GetBufferSize()`
 
 ### Variables
 - snake_case: `event_count`, `last_timestamp`
-- Member variables: `event_count_` (with trailing underscore)
+- Private member variables: `m_event_count`, `m_last_timestamp` (with m_ prefix)
+- Protected member variables: `_event_count`, `_last_timestamp` (with _ prefix)
+- Global variables: `g_shutdown_requested`, `g_instance` (with g_ prefix)
 - Constants: `kMaxBufferSize`, `kHookLatencyMicroseconds`
 - Static constants: `constexpr size_t kRingBufferSize = 1024;`
 
@@ -293,10 +295,10 @@ public:
 ### Smart Pointers Only
 ```cpp
 // GOOD: Ownership clear
-std::unique_ptr<HookManager> hook_manager_;
+std::unique_ptr<HookManager> m_hook_manager;
 
 // BAD: Manual memory management
-HookManager* hook_manager_ = nullptr;
+HookManager* m_hook_manager = nullptr;
 ```
 
 ## Error Handling
@@ -305,11 +307,11 @@ HookManager* hook_manager_ = nullptr;
 ```cpp
 class Error {
 public:
-    explicit operator bool() const { return code_ != 0; }
+    explicit operator bool() const { return m_code != 0; }
     std::string to_string() const;
 private:
-    int code_;
-    std::string message_;
+    int m_code;
+    std::string m_message;
 };
 
 // Usage
@@ -323,7 +325,7 @@ if (result) {
 ```cpp
 std::optional<KeyEvent> GetNextEvent() {
     if (!has_events()) return std::nullopt;
-    return events_[read_index_];
+    return m_events[m_read_index];
 }
 ```
 
@@ -331,32 +333,32 @@ std::optional<KeyEvent> GetNextEvent() {
 
 ### Atomic Operations
 ```cpp
-std::atomic<bool> shutdown_requested_{false};
-std::atomic<size_t> write_index_{0};
+std::atomic<bool> m_shutdown_requested{false};
+std::atomic<size_t> m_write_index{0};
 
 // Memory ordering for performance
-size_t idx = write_index_.fetch_add(1, std::memory_order_acq_rel);
+size_t idx = m_write_index.fetch_add(1, std::memory_order_acq_rel);
 ```
 
 ### Lock-Free Data Structures
 ```cpp
 template<typename T, size_t Size>
 class RingBuffer {
-    std::array<T, Size> data_;
-    std::atomic<size_t> write_idx_{0};
-    std::atomic<size_t> read_idx_{0};
+    std::array<T, Size> m_data;
+    std::atomic<size_t> m_write_idx{0};
+    std::atomic<size_t> m_read_idx{0};
 
 public:
     bool Push(const T& item) {
-        size_t write_pos = write_idx_.load(std::memory_order_acquire);
+        size_t write_pos = m_write_idx.load(std::memory_order_acquire);
         size_t next_write = (write_pos + 1) % Size;
 
-        if (next_write == read_idx_.load(std::memory_order_acquire)) {
+        if (next_write == m_read_idx.load(std::memory_order_acquire)) {
             return false; // Buffer full
         }
 
-        data_[write_pos] = item;
-        write_idx_.store(next_write, std::memory_order_release);
+        m_data[write_pos] = item;
+        m_write_idx.store(next_write, std::memory_order_release);
         return true;
     }
 };
@@ -383,7 +385,7 @@ struct alignas(64) KeyEvent { // Cache line aligned
     KeyState state;
 };
 
-std::array<KeyEvent, 1024> event_buffer_; // Fixed size, predictable access
+std::array<KeyEvent, 1024> m_event_buffer; // Fixed size, predictable access
 ```
 
 ### Compile-Time Computation

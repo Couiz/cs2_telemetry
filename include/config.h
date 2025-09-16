@@ -38,13 +38,13 @@ public:
         return instance;
     }
 
-    const AppConfig& get_config() const { return config_; }
-    void set_config(const AppConfig& config) { config_ = config; }
+    const AppConfig& get_config() const { return m_config; }
+    void set_config(const AppConfig& config) { m_config = config; }
 
     // Load config from command line arguments
     bool load_from_args(int argc, char* argv[]);
 
 private:
     ConfigManager() = default;
-    AppConfig config_;
+    AppConfig m_config;
 };

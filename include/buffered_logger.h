@@ -44,27 +44,27 @@ private:
     // RAII file wrapper for better resource management
     class LogFile {
     private:
-        std::ofstream file_;
-        std::string filename_;
+        std::ofstream m_file;
+        std::string m_filename;
 
     public:
         LogFile() = default;
         ~LogFile() noexcept {
-            if (file_.is_open()) {
-                file_.flush();
-                file_.close();
+            if (m_file.is_open()) {
+                m_file.flush();
+                m_file.close();
             }
         }
 
         // Move-only type
-        LogFile(LogFile&& other) noexcept : file_(std::move(other.file_)), filename_(std::move(other.filename_)) {}
+        LogFile(LogFile&& other) noexcept : m_file(std::move(other.m_file)), m_filename(std::move(other.m_filename)) {}
         LogFile& operator=(LogFile&& other) noexcept {
             if (this != &other) {
-                if (file_.is_open()) {
-                    file_.close();
+                if (m_file.is_open()) {
+                    m_file.close();
                 }
-                file_ = std::move(other.file_);
-                filename_ = std::move(other.filename_);
+                m_file = std::move(other.m_file);
+                m_filename = std::move(other.m_filename);
             }
             return *this;
         }
@@ -74,40 +74,40 @@ private:
         LogFile& operator=(const LogFile&) = delete;
 
         bool open(const std::string& filename) {
-            filename_ = filename;
-            file_.open(filename, std::ios::out | std::ios::trunc);
-            return file_.is_open();
+            m_filename = filename;
+            m_file.open(filename, std::ios::out | std::ios::trunc);
+            return m_file.is_open();
         }
 
-        bool is_open() const noexcept { return file_.is_open(); }
-        void flush() { if (file_.is_open()) file_.flush(); }
-        void close() noexcept { if (file_.is_open()) file_.close(); }
+        bool is_open() const noexcept { return m_file.is_open(); }
+        void flush() { if (m_file.is_open()) m_file.flush(); }
+        void close() noexcept { if (m_file.is_open()) m_file.close(); }
 
         template<typename T>
         std::ofstream& operator<<(const T& data) {
-            if (file_.is_open()) {
-                file_ << data;
+            if (m_file.is_open()) {
+                m_file << data;
             }
-            return file_;
+            return m_file;
         }
 
-        std::ofstream& stream() { return file_; }
-        const std::string& filename() const noexcept { return filename_; }
+        std::ofstream& stream() { return m_file; }
+        const std::string& filename() const noexcept { return m_filename; }
     };
 
-    LogFile log_file_;
-    bool headless_;
-    DWORD session_start_time_;
+    LogFile m_log_file;
+    bool m_headless;
+    DWORD m_session_start_time;
 
     // Async logging
-    std::thread logging_thread_;
-    std::atomic<bool> running_{false};
-    std::queue<LogEntry> log_queue_;
-    std::mutex queue_mutex_;
-    std::condition_variable queue_condition_;
+    std::thread m_logging_thread;
+    std::atomic<bool> m_running{false};
+    std::queue<LogEntry> m_log_queue;
+    std::mutex m_queue_mutex;
+    std::condition_variable m_queue_condition;
 
     // Buffer management
-    size_t pending_events_{0};
+    size_t m_pending_events{0};
 
     // Logging thread main loop
     void LoggingThreadMain();

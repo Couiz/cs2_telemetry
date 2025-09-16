@@ -6,10 +6,10 @@
 extern std::atomic<bool> g_shutdown_requested;
 
 Application::Application(bool headless)
-    : session_start_time_(GetTickCount()), headless_(headless) {
-    hook_ = std::make_unique<KeyboardHook>();
-    analyzer_ = std::make_unique<TelemetryAnalyzer>();
-    logger_ = std::make_unique<BufferedLogger>(headless_);
+    : m_session_start_time(GetTickCount()), m_headless(headless) {
+    m_hook = std::make_unique<KeyboardHook>();
+    m_analyzer = std::make_unique<TelemetryAnalyzer>();
+    m_logger = std::make_unique<BufferedLogger>(m_headless);
 }
 
 Application::~Application() {
@@ -17,16 +17,16 @@ Application::~Application() {
 }
 
 Error Application::Initialize() {
-    if (!logger_ || !analyzer_ || !hook_) {
+    if (!m_logger || !m_analyzer || !m_hook) {
         return Error::invalid_config("Components not properly initialized");
     }
 
-    logger_->Start();
-    analyzer_->Start();
+    m_logger->Start();
+    m_analyzer->Start();
 
     SetupCallbacks();
 
-    if (!hook_->Install()) {
+    if (!m_hook->Install()) {
         return Error::hook_install_failed("Keyboard hook installation failed");
     }
 
@@ -35,32 +35,32 @@ Error Application::Initialize() {
 
 void Application::SetupCallbacks() {
     // Ultra-fast hook callback - just queue to ring buffer
-    hook_->SetCallback([this](WASDKey key, KeyState state, uint64_t timestamp_ns) {
-        if (analyzer_) {
-            analyzer_->OnKeyEvent(key, state, timestamp_ns);
+    m_hook->SetCallback([this](WASDKey key, KeyState state, uint64_t timestamp_ns) {
+        if (m_analyzer) {
+            m_analyzer->OnKeyEvent(key, state, timestamp_ns);
         }
     });
 
     // Set up logging callbacks from analyzer (with key repeat filtering)
-    analyzer_->SetKeyLogCallback([this](WASDKey key, KeyState state, uint64_t timestamp_ns) {
+    m_analyzer->SetKeyLogCallback([this](WASDKey key, KeyState state, uint64_t timestamp_ns) {
         // Log filtered key events (no repeats)
-        if (logger_) {
-            logger_->LogKeyEvent(key, state, timestamp_ns);
+        if (m_logger) {
+            m_logger->LogKeyEvent(key, state, timestamp_ns);
         }
     });
 
-    analyzer_->SetAnalysisLogCallback([this](const AnalysisResult& result) {
+    m_analyzer->SetAnalysisLogCallback([this](const AnalysisResult& result) {
         // Log analysis results from analyzer thread
-        if (logger_) {
-            logger_->LogAnalysis(result);
+        if (m_logger) {
+            m_logger->LogAnalysis(result);
         }
     });
 }
 
 void Application::Run() {
-    if (!hook_) return;
+    if (!m_hook) return;
 
-    if (!headless_) {
+    if (!m_headless) {
         std::cout << "Hook installed successfully - monitoring WASD keys\n";
         std::cout << "Lock-free ring buffer active, async I/O running\n\n";
     }
@@ -69,7 +69,7 @@ void Application::Run() {
 }
 
 void Application::RunMessageLoop() {
-    while (!g_shutdown_requested && hook_) {
+    while (!g_shutdown_requested && m_hook) {
         MSG msg{};
         if (GetMessageW(&msg, nullptr, 0, 0) <= 0) {
             break; // WM_QUIT or error
@@ -80,27 +80,27 @@ void Application::RunMessageLoop() {
 }
 
 Error Application::Shutdown() {
-    if (!headless_) {
+    if (!m_headless) {
         std::cout << "\nShutting down telemetry...\n";
     }
 
     // Stop in reverse order of initialization
-    if (hook_) {
-        hook_->Stop();
+    if (m_hook) {
+        m_hook->Stop();
     }
 
     // Log session summary before stopping analyzer/logger
-    if (analyzer_ && logger_) {
-        DWORD session_duration = GetTickCount() - session_start_time_;
-        auto stats = analyzer_->GetStats();
-        logger_->LogSessionSummary(stats, session_duration);
+    if (m_analyzer && m_logger) {
+        DWORD session_duration = GetTickCount() - m_session_start_time;
+        auto stats = m_analyzer->GetStats();
+        m_logger->LogSessionSummary(stats, session_duration);
     }
 
-    if (analyzer_) {
-        analyzer_->Stop();
+    if (m_analyzer) {
+        m_analyzer->Stop();
     }
-    if (logger_) {
-        logger_->Stop();
+    if (m_logger) {
+        m_logger->Stop();
     }
 
     return Error::success();

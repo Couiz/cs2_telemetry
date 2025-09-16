@@ -1,11 +1,11 @@
 #include "error.h"
 
 std::string Error::to_string() const {
-    if (!message_.empty()) {
-        return message_;
+    if (!m_message.empty()) {
+        return m_message;
     }
 
-    switch (code_) {
+    switch (m_code) {
         case ErrorCode::SUCCESS:
             return "Success";
         case ErrorCode::HOOK_INSTALL_FAILED:

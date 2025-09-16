@@ -32,8 +32,8 @@ logger_->Log(); // I/O operations
 ```cpp
 // ✅ Process events from hook
 void ProcessingLoop() {
-    while (!shutdown_.load(std::memory_order_acquire)) {
-        while (auto event = hook_buffer_.Pop()) {
+    while (!g_shutdown.load(std::memory_order_acquire)) {
+        while (auto event = m_hook_buffer.Pop()) {
             AnalyzeCounterstrafe(*event);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -58,17 +58,17 @@ void LoggingLoop() {
 
 ```cpp
 // ✅ Single-producer, single-consumer rings
-RingBuffer<KeyEvent, 1024> hook_to_analysis_;
-RingBuffer<LogEntry, 1024> analysis_to_io_;
+RingBuffer<KeyEvent, 1024> m_hook_to_analysis;
+RingBuffer<LogEntry, 1024> m_analysis_to_io;
 
 // ✅ Atomic coordination only
-std::atomic<bool> shutdown_{false};
-std::atomic<size_t> overflow_count_{0};
+std::atomic<bool> m_shutdown{false};
+std::atomic<size_t> m_overflow_count{0};
 
 // ❌ NEVER use between threads
-std::mutex mutex_;           // Destroys latency
-std::condition_variable cv_; // Unnecessary complexity
-std::shared_ptr<Data> data_; // Atomic ref counting overhead
+std::mutex m_mutex;           // Destroys latency
+std::condition_variable m_cv; // Unnecessary complexity
+std::shared_ptr<Data> m_data; // Atomic ref counting overhead
 ```
 
 ## Thread Creation
@@ -76,19 +76,19 @@ std::shared_ptr<Data> data_; // Atomic ref counting overhead
 ```cpp
 // ✅ Simple, direct thread creation
 class Application {
-    std::thread analysis_thread_;
-    std::thread io_thread_;
+    std::thread m_analysis_thread;
+    std::thread m_io_thread;
 
 public:
     void Start() {
-        analysis_thread_ = std::thread(&Application::AnalysisLoop, this);
-        io_thread_ = std::thread(&Application::IoLoop, this);
+        m_analysis_thread = std::thread(&Application::AnalysisLoop, this);
+        m_io_thread = std::thread(&Application::IoLoop, this);
     }
     
     void Stop() {
-        shutdown_.store(true, std::memory_order_release);
-        if (analysis_thread_.joinable()) analysis_thread_.join();
-        if (io_thread_.joinable()) io_thread_.join();
+        m_shutdown.store(true, std::memory_order_release);
+        if (m_analysis_thread.joinable()) m_analysis_thread.join();
+        if (m_io_thread.joinable()) m_io_thread.join();
     }
 };
 
@@ -115,40 +115,40 @@ class ThreadManager {
 template<typename T, size_t Size>
 class RingBuffer {
 private:
-    std::array<T, Size> buffer_;
-    alignas(64) std::atomic<size_t> write_idx_{0};
-    alignas(64) std::atomic<size_t> read_idx_{0};
+    std::array<T, Size> m_buffer;
+    alignas(64) std::atomic<size_t> m_write_idx{0};
+    alignas(64) std::atomic<size_t> m_read_idx{0};
 
 public:
     bool Push(const T& item) {
-        size_t write_pos = write_idx_.load(std::memory_order_acquire);
+        size_t write_pos = m_write_idx.load(std::memory_order_acquire);
         size_t next_write = (write_pos + 1) % Size;
 
         // Check if buffer is full
-        if (next_write == read_idx_.load(std::memory_order_acquire)) {
+        if (next_write == m_read_idx.load(std::memory_order_acquire)) {
             return false; // Buffer overflow
         }
 
-        buffer_[write_pos] = item;
-        write_idx_.store(next_write, std::memory_order_release);
+        m_buffer[write_pos] = item;
+        m_write_idx.store(next_write, std::memory_order_release);
         return true;
     }
 
     std::optional<T> Pop() {
-        size_t read_pos = read_idx_.load(std::memory_order_acquire);
+        size_t read_pos = m_read_idx.load(std::memory_order_acquire);
 
-        if (read_pos == write_idx_.load(std::memory_order_acquire)) {
+        if (read_pos == m_write_idx.load(std::memory_order_acquire)) {
             return std::nullopt; // Buffer empty
         }
 
-        T item = buffer_[read_pos];
-        read_idx_.store((read_pos + 1) % Size, std::memory_order_release);
+        T item = m_buffer[read_pos];
+        m_read_idx.store((read_pos + 1) % Size, std::memory_order_release);
         return item;
     }
 
     size_t Size() const {
-        size_t write = write_idx_.load(std::memory_order_acquire);
-        size_t read = read_idx_.load(std::memory_order_acquire);
+        size_t write = m_write_idx.load(std::memory_order_acquire);
+        size_t read = m_read_idx.load(std::memory_order_acquire);
         return (write >= read) ? (write - read) : (Size + write - read);
     }
 };
@@ -158,17 +158,17 @@ public:
 ```cpp
 // Thread-safe usage between hook and analysis threads
 class TelemetryAnalyzer {
-    RingBuffer<KeyEvent, 1024> input_buffer_;
+    RingBuffer<KeyEvent, 1024> m_input_buffer;
 
 public:
     void OnKeyEvent(const KeyEvent& event) {
-        if (!input_buffer_.Push(event)) {
-            overflow_count_++; // Track buffer overflows
+        if (!m_input_buffer.Push(event)) {
+            m_overflow_count++; // Track buffer overflows
         }
     }
 
     void ProcessEvents() {
-        while (auto event = input_buffer_.Pop()) {
+        while (auto event = m_input_buffer.Pop()) {
             AnalyzeMovement(*event);
         }
     }
@@ -180,24 +180,24 @@ public:
 ### Shutdown Coordination
 ```cpp
 class Application {
-    std::atomic<bool> shutdown_requested_{false};
-    std::thread analysis_thread_;
-    std::thread io_thread_;
+    std::atomic<bool> m_shutdown_requested{false};
+    std::thread m_analysis_thread;
+    std::thread m_io_thread;
 
 public:
     void Shutdown() {
-        shutdown_requested_.store(true, std::memory_order_release);
+        m_shutdown_requested.store(true, std::memory_order_release);
 
-        if (analysis_thread_.joinable()) {
-            analysis_thread_.join();
+        if (m_analysis_thread.joinable()) {
+            m_analysis_thread.join();
         }
-        if (io_thread_.joinable()) {
-            io_thread_.join();
+        if (m_io_thread.joinable()) {
+            m_io_thread.join();
         }
     }
 
     bool ShouldShutdown() const {
-        return shutdown_requested_.load(std::memory_order_acquire);
+        return m_shutdown_requested.load(std::memory_order_acquire);
     }
 };
 ```
@@ -220,13 +220,13 @@ struct AppConfig {
 };
 
 class Application {
-    const AppConfig config_; // Immutable, thread-safe to read
+    const AppConfig m_config; // Immutable, thread-safe to read
 
 public:
-    Application(AppConfig config) : config_(std::move(config)) {}
+    Application(AppConfig config) : m_config(std::move(config)) {}
 
     void WorkerThread() {
-        if (config_.headless) { // Safe to read from any thread
+        if (m_config.headless) { // Safe to read from any thread
             // Silent mode logic
         }
     }
@@ -236,13 +236,13 @@ public:
 ### Thread-Local Storage
 ```cpp
 class BufferedLogger {
-    thread_local static std::string format_buffer_; // Thread-local buffer
+    thread_local static std::string s_format_buffer; // Thread-local buffer
 
 public:
     void Log(std::string_view message) {
-        // Safe to use format_buffer_ without synchronization
-        format_buffer_ = std::format("[{}] {}", GetTimestamp(), message);
-        WriteToFile(format_buffer_);
+        // Safe to use s_format_buffer without synchronization
+        s_format_buffer = std::format("[{}] {}", GetTimestamp(), message);
+        WriteToFile(s_format_buffer);
     }
 };
 ```
@@ -252,43 +252,43 @@ public:
 ### ❌ NEVER Use These (Performance Killers)
 ```cpp
 // BAD: Mutex in hot path destroys performance
-std::mutex event_mutex_;
-std::vector<KeyEvent> events_;
+std::mutex m_event_mutex;
+std::vector<KeyEvent> m_events;
 
 void OnKeyEvent(KeyEvent event) {
-    std::lock_guard lock{event_mutex_}; // 1000x latency increase!
-    events_.push_back(event);
+    std::lock_guard lock{m_event_mutex}; // 1000x latency increase!
+    m_events.push_back(event);
 }
 
 // BAD: Condition variables add unnecessary overhead
-std::condition_variable event_cv_;
-std::mutex event_mutex_;
-bool has_new_events_ = false;
+std::condition_variable m_event_cv;
+std::mutex m_event_mutex;
+bool m_has_new_events = false;
 
 void WaitForEvents() {
-    std::unique_lock lock{event_mutex_};
-    event_cv_.wait(lock, [this]{ return has_new_events_; });
+    std::unique_lock lock{m_event_mutex};
+    m_event_cv.wait(lock, [this]{ return m_has_new_events; });
 }
 ```
 
 ### ✅ Use These Instead
 ```cpp
 // GOOD: Lock-free ring buffer
-RingBuffer<KeyEvent, 1024> events_;
+RingBuffer<KeyEvent, 1024> m_events;
 
 void OnKeyEvent(KeyEvent event) {
-    events_.Push(event); // No locks, <10μs latency
+    m_events.Push(event); // No locks, <10μs latency
 }
 
 // GOOD: Atomic flag for coordination
-std::atomic<bool> has_events_{false};
+std::atomic<bool> m_has_events{false};
 
 void SignalEvents() {
-    has_events_.store(true, std::memory_order_release);
+    m_has_events.store(true, std::memory_order_release);
 }
 
 bool CheckEvents() {
-    return has_events_.load(std::memory_order_acquire);
+    return m_has_events.load(std::memory_order_acquire);
 }
 ```
 
@@ -297,14 +297,14 @@ bool CheckEvents() {
 ### Buffer Overflow Detection
 ```cpp
 class RingBuffer {
-    std::atomic<size_t> overflow_count_{0};
+    std::atomic<size_t> m_overflow_count{0};
 
 public:
     bool Push(const T& item) {
         // ... existing push logic ...
 
         if (buffer_full) {
-            overflow_count_.fetch_add(1, std::memory_order_relaxed);
+            m_overflow_count.fetch_add(1, std::memory_order_relaxed);
             return false;
         }
 
@@ -313,7 +313,7 @@ public:
     }
 
     size_t GetOverflowCount() const {
-        return overflow_count_.load(std::memory_order_relaxed);
+        return m_overflow_count.load(std::memory_order_relaxed);
     }
 };
 ```
@@ -321,17 +321,17 @@ public:
 ### Thread Health Monitoring
 ```cpp
 class Application {
-    std::atomic<uint64_t> last_hook_timestamp_{0};
-    std::atomic<uint64_t> last_analysis_timestamp_{0};
+    std::atomic<uint64_t> m_last_hook_timestamp{0};
+    std::atomic<uint64_t> m_last_analysis_timestamp{0};
 
 public:
     void UpdateHookTimestamp() {
-        last_hook_timestamp_.store(GetTimestamp(), std::memory_order_release);
+        m_last_hook_timestamp.store(GetTimestamp(), std::memory_order_release);
     }
 
     bool IsHookThreadHealthy() const {
         auto now = GetTimestamp();
-        auto last = last_hook_timestamp_.load(std::memory_order_acquire);
+        auto last = m_last_hook_timestamp.load(std::memory_order_acquire);
         return (now - last) < 1000000; // 1 second timeout
     }
 };

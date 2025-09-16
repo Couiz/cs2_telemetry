@@ -64,28 +64,28 @@ public:
 
 private:
     // Lock-free ring buffer for key events with compile-time size validation
-    std::array<KeyEvent, RING_BUFFER_SIZE> event_buffer_;
-    std::atomic<size_t> write_pos_{0};
-    std::atomic<size_t> read_pos_{0};
+    std::array<KeyEvent, RING_BUFFER_SIZE> m_event_buffer;
+    std::atomic<size_t> m_write_pos{0};
+    std::atomic<size_t> m_read_pos{0};
 
     // Key state tracking - nanosecond precision
-    std::array<bool, WASD_KEY_COUNT> pressed_{false, false, false, false};
-    std::array<uint64_t, WASD_KEY_COUNT> press_time_{0, 0, 0, 0};
-    std::array<uint64_t, WASD_KEY_COUNT> release_time_{0, 0, 0, 0};
+    std::array<bool, WASD_KEY_COUNT> m_pressed{false, false, false, false};
+    std::array<uint64_t, WASD_KEY_COUNT> m_press_time{0, 0, 0, 0};
+    std::array<uint64_t, WASD_KEY_COUNT> m_release_time{0, 0, 0, 0};
 
     // Performance statistics
-    std::atomic<int> total_counterstrafes_{0};
-    std::atomic<int> excellent_counterstrafes_{0};
-    std::atomic<int> good_counterstrafes_{0};
-    std::atomic<int> warning_counterstrafes_{0};
-    std::atomic<int> error_overlaps_{0};
-    std::atomic<size_t> dropped_events_{0};
+    std::atomic<int> m_total_counterstrafes{0};
+    std::atomic<int> m_excellent_counterstrafes{0};
+    std::atomic<int> m_good_counterstrafes{0};
+    std::atomic<int> m_warning_counterstrafes{0};
+    std::atomic<int> m_error_overlaps{0};
+    std::atomic<size_t> m_dropped_events{0};
 
     // Analysis thread
-    std::thread analysis_thread_;
-    std::atomic<bool> running_{false};
-    AnalysisLogCallback analysis_log_callback_;
-    KeyLogCallback key_log_callback_;
+    std::thread m_analysis_thread;
+    std::atomic<bool> m_running{false};
+    AnalysisLogCallback m_analysis_log_callback;
+    KeyLogCallback m_key_log_callback;
 
     // Analysis thread main loop
     void AnalysisThreadMain();

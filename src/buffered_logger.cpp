@@ -10,16 +10,16 @@ using namespace TimingUtils;
 using namespace app_config;
 
 BufferedLogger::BufferedLogger(bool headless)
-    : headless_(headless), session_start_time_(GetTickCount()) {
+    : m_headless(headless), m_session_start_time(GetTickCount()) {
 
     // Create timestamped log file with RAII management
     std::string filename = CreateTimestampedFilename();
-    if (log_file_.open(filename)) {
-        log_file_ << "CS2 Counterstrafe Telemetry - High Performance Edition\n";
-        log_file_ << "Format: [timestamp_iso] KEY:STATE | ANALYSIS\n";
-        log_file_ << "=============================================\n\n";
-        log_file_.flush();
-    } else if (!headless_) {
+    if (m_log_file.open(filename)) {
+        m_log_file << "CS2 Counterstrafe Telemetry - High Performance Edition\n";
+        m_log_file << "Format: [timestamp_iso] KEY:STATE | ANALYSIS\n";
+        m_log_file << "=============================================\n\n";
+        m_log_file.flush();
+    } else if (!m_headless) {
         std::cerr << "Warning: Failed to create log file: " << filename << std::endl;
     }
 }
@@ -30,16 +30,16 @@ BufferedLogger::~BufferedLogger() {
 }
 
 void BufferedLogger::Start() {
-    running_ = true;
-    logging_thread_ = std::thread(&BufferedLogger::LoggingThreadMain, this);
+    m_running = true;
+    m_logging_thread = std::thread(&BufferedLogger::LoggingThreadMain, this);
 }
 
 void BufferedLogger::Stop() {
-    running_ = false;
-    queue_condition_.notify_all();
+    m_running = false;
+    m_queue_condition.notify_all();
 
-    if (logging_thread_.joinable()) {
-        logging_thread_.join();
+    if (m_logging_thread.joinable()) {
+        m_logging_thread.join();
     }
 }
 
@@ -120,25 +120,25 @@ void BufferedLogger::LogSessionSummary(const TelemetryAnalyzer::Stats& stats, DW
 void BufferedLogger::LoggingThreadMain() {
     auto last_flush = std::chrono::steady_clock::now();
 
-    while (running_) {
-        std::unique_lock<std::mutex> lock(queue_mutex_);
+    while (m_running) {
+        std::unique_lock<std::mutex> lock(m_queue_mutex);
 
         // Wait for events or timeout
-        queue_condition_.wait_for(lock, std::chrono::milliseconds(LOG_FLUSH_INTERVAL_MS),
-            [this] { return !log_queue_.empty() || !running_; });
+        m_queue_condition.wait_for(lock, std::chrono::milliseconds(LOG_FLUSH_INTERVAL_MS),
+            [this] { return !m_log_queue.empty() || !m_running; });
 
-        if (!running_ && log_queue_.empty()) {
+        if (!m_running && m_log_queue.empty()) {
             break;
         }
 
         // Process all queued entries
-        while (!log_queue_.empty()) {
-            LogEntry entry = std::move(log_queue_.front());
-            log_queue_.pop();
+        while (!m_log_queue.empty()) {
+            LogEntry entry = std::move(m_log_queue.front());
+            m_log_queue.pop();
             lock.unlock();
 
             ProcessLogEntry(entry);
-            pending_events_++;
+            m_pending_events++;
 
             lock.lock();
         }
@@ -148,29 +148,29 @@ void BufferedLogger::LoggingThreadMain() {
         // Check if we need to flush
         auto now = std::chrono::steady_clock::now();
         auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_flush).count();
-        bool should_flush = (pending_events_ >= LOG_FLUSH_THRESHOLD) ||
+        bool should_flush = (m_pending_events >= LOG_FLUSH_THRESHOLD) ||
                            (static_cast<size_t>(elapsed_ms) >= LOG_FLUSH_INTERVAL_MS);
 
-        if (should_flush && log_file_.is_open()) {
-            log_file_.flush();
-            pending_events_ = 0;
+        if (should_flush && m_log_file.is_open()) {
+            m_log_file.flush();
+            m_pending_events = 0;
             last_flush = now;
         }
     }
 
     // Final flush
-    if (log_file_.is_open()) {
-        log_file_.flush();
+    if (m_log_file.is_open()) {
+        m_log_file.flush();
     }
 }
 
 void BufferedLogger::ProcessLogEntry(const LogEntry& entry) {
-    if (!log_file_.is_open()) return;
+    if (!m_log_file.is_open()) return;
 
-    log_file_ << entry.data;
+    m_log_file << entry.data;
 
     // Also output to console if not headless
-    if (!headless_) {
+    if (!m_headless) {
         std::cout << entry.data;
     }
 }
@@ -215,7 +215,7 @@ std::string BufferedLogger::FormatTimestamp(uint64_t timestamp_ns) const {
 }
 
 void BufferedLogger::QueueLogEntry(LogEntry::Type type, std::string data) {
-    std::lock_guard<std::mutex> lock(queue_mutex_);
-    log_queue_.emplace(LogEntry{type, std::move(data)});
-    queue_condition_.notify_one();
+    std::lock_guard<std::mutex> lock(m_queue_mutex);
+    m_log_queue.emplace(LogEntry{type, std::move(data)});
+    m_queue_condition.notify_one();
 }
