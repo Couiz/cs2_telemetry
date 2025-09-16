@@ -1,0 +1,70 @@
+---
+alwaysApply: true
+description: Gaming performance - background app with zero input lag
+---
+
+# Gaming Performance Requirements
+
+**Background gaming app - ZERO input lag tolerance**
+
+## Performance Targets
+- Hook thread: <10μs callback execution
+- Analysis thread: 0.5ms processing cycle  
+- Memory usage: <2MB total footprint
+- CPU overhead: <0.1% while gaming
+
+## FORBIDDEN in Hook Callback
+```cpp
+// ❌ Memory allocation
+auto event = std::make_unique<KeyEvent>();
+std::string log = std::format("Key: {}", key);
+
+// ❌ Synchronization  
+std::lock_guard lock{mutex_};
+condition_variable_.wait(lock);
+
+// ❌ Virtual dispatch
+processor_->Handle(event);
+strategy_->Process(event);
+
+// ❌ File I/O or system calls
+WriteFile(handle, data, size, &written, nullptr);
+printf("Debug: %d\n", key);
+```
+
+## REQUIRED Patterns
+```cpp
+// ✅ Stack-only POD structs
+struct KeyEvent {
+    uint64_t timestamp;
+    uint8_t key_code;
+    KeyState state;
+};
+
+// ✅ Pre-allocated ring buffers
+std::array<KeyEvent, 1024> buffer_;
+
+// ✅ Atomic coordination only
+std::atomic<bool> shutdown_{false};
+std::atomic<size_t> write_idx_{0};
+
+// ✅ Early exit filtering
+if (key_code < 'A' || key_code > 'Z') return;
+```
+
+## Thread Priorities
+1. **Hook Thread**: Highest priority, minimal work
+2. **Analysis Thread**: Normal priority, 0.5ms cycles
+3. **I/O Thread**: Lower priority, batched operations
+
+## Performance Validation
+- Profile hook callback latency
+- Monitor dropped events under load  
+- Validate zero impact on game FPS
+- Test with 1000Hz synthetic input
+
+## Critical Questions
+- Hook latency measured and <10μs?
+- Zero allocations in hot path?
+- Lock-free data structures used?
+- Gaming performance validated?

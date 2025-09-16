@@ -1,0 +1,81 @@
+---
+alwaysApply: true
+description: CS2 gaming telemetry - critical patterns for zero input lag
+---
+
+# CS2 Gaming Telemetry Rules
+
+**ZERO input lag while gaming - Performance > Simplicity > Quality**
+
+## Hook Thread (CRITICAL - <10μs)
+```cpp
+// ✅ Ultra-fast hook callback
+LRESULT CALLBACK KeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
+    if (nCode < 0) return CallNextHookEx(nullptr, nCode, wParam, lParam);
+    
+    auto* event = reinterpret_cast<KBDLLHOOKSTRUCT*>(lParam);
+    if (event->vkCode >= 'A' && event->vkCode <= 'Z') {
+        g_ring_buffer.Push({GetTimestamp(), static_cast<uint8_t>(event->vkCode)});
+    }
+    return CallNextHookEx(nullptr, nCode, wParam, lParam);
+}
+
+// ❌ FORBIDDEN in hook callback
+std::make_unique<KeyEvent>();  // Heap allocation
+std::lock_guard lock{mutex_};  // Mutex/lock
+strategy_->Process(event);     // Virtual call
+std::format("Key: {}", key);   // String operations
+```
+
+## Lock-Free Communication
+```cpp
+// ✅ Ring buffer between threads
+RingBuffer<KeyEvent, 1024> hook_to_analysis_;
+RingBuffer<LogEntry, 1024> analysis_to_io_;
+std::atomic<bool> shutdown_{false};
+
+// ✅ POD structs only
+struct KeyEvent {
+    uint64_t timestamp;
+    uint8_t key_code;
+    KeyState state;
+};
+```
+
+## Memory Management
+```cpp
+// ✅ RAII for Windows resources
+class HookManager {
+    HHOOK hook_handle_ = nullptr;
+public:
+    ~HookManager() { 
+        if (hook_handle_) UnhookWindowsHookEx(hook_handle_); 
+    }
+};
+
+// ✅ Stack allocation preferred
+std::array<KeyEvent, 1024> buffer_;  // Not std::vector
+KeyEvent event{timestamp, key, state};  // Not new KeyEvent
+```
+
+## Error Handling
+```cpp
+// ✅ Simple propagation
+Error Initialize() {
+    if (!SetupHook()) {
+        return Error{1, "Hook setup failed"};
+    }
+    return Error{};  // Success
+}
+
+// Usage
+Error result = Initialize();
+if (result) return result;
+```
+
+## Critical Checks
+- Hook latency <10μs?
+- Zero allocations in callback?
+- Lock-free data structures?
+- Direct code paths?
+- Gaming performance validated?

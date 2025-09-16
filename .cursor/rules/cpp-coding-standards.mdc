@@ -1,0 +1,407 @@
+---
+globs: *.cpp,*.h,*.hpp  
+description: C++20 patterns for ultra-low latency gaming telemetry
+---
+
+# C++20 Gaming Telemetry Patterns
+
+**Modern C++20 optimized for <10μs hook latency**
+
+## Hook Callback Requirements
+
+### ✅ ALLOWED in Hook (<10μs)
+```cpp
+// Stack-only POD structs
+struct KeyEvent {
+    uint64_t timestamp;
+    uint8_t key_code;
+    KeyState state;
+};
+
+// Atomic operations with memory ordering
+std::atomic<size_t> write_idx_{0};
+size_t idx = write_idx_.fetch_add(1, std::memory_order_acq_rel);
+
+// Direct array access
+events_[idx % BUFFER_SIZE] = event;
+
+// Early exit filtering
+if (event->vkCode < 'A' || event->vkCode > 'Z') return;
+
+// reinterpret_cast for Windows API
+auto* kb = reinterpret_cast<KBDLLHOOKSTRUCT*>(lParam);
+```
+
+### ❌ FORBIDDEN in Hook
+```cpp
+// Memory allocation
+auto event = std::make_unique<KeyEvent>();
+std::vector<KeyEvent> events; // dynamic allocation
+std::string message = "key pressed"; // heap allocation
+
+// Synchronization primitives  
+std::mutex mutex_;
+std::lock_guard<std::mutex> lock(mutex_);
+std::condition_variable cv_;
+
+// Virtual dispatch
+virtual void Process(KeyEvent event);
+strategy_->Handle(event);
+
+// I/O operations
+printf("Key: %d\n", key);
+WriteFile(handle, data, size, &written, nullptr);
+std::format("Key: {}", key); // string formatting
+```
+
+## Modern C++20 Features
+
+### Core Requirements
+```cpp
+// ✅ std::atomic with explicit memory ordering
+std::atomic<bool> shutdown_{false};
+shutdown_.store(true, std::memory_order_release);
+bool should_exit = shutdown_.load(std::memory_order_acquire);
+
+// ✅ constexpr for compile-time computation  
+constexpr size_t BUFFER_SIZE = 1024;
+constexpr uint64_t NANOSECONDS_PER_SECOND = 1000000000ULL;
+
+// ✅ std::optional for safe returns
+std::optional<KeyEvent> PopEvent() {
+    if (empty()) return std::nullopt;
+    return events_[read_idx_++];
+}
+
+// ✅ std::array for fixed-size collections
+std::array<KeyEvent, 1024> buffer_;  // NOT std::vector
+
+// ✅ alignas for cache optimization
+alignas(64) std::atomic<size_t> write_idx_{0};
+alignas(64) std::atomic<size_t> read_idx_{0};
+```
+
+### RAII Resource Management
+```cpp
+// ✅ Automatic Windows handle cleanup
+class WindowsHook {
+    HHOOK hook_handle_ = nullptr;
+
+public:
+    WindowsHook(int hook_type, HOOKPROC proc) {
+        hook_handle_ = SetWindowsHookEx(hook_type, proc, nullptr, 0);
+    }
+    
+    ~WindowsHook() {
+        if (hook_handle_) {
+            UnhookWindowsHookEx(hook_handle_);
+        }
+    }
+    
+    bool IsValid() const { return hook_handle_ != nullptr; }
+    
+    // Non-copyable, moveable
+    WindowsHook(const WindowsHook&) = delete;
+    WindowsHook& operator=(const WindowsHook&) = delete;
+    WindowsHook(WindowsHook&& other) noexcept : hook_handle_(other.hook_handle_) {
+        other.hook_handle_ = nullptr;
+    }
+};
+```
+
+### Simple Error Handling
+```cpp
+// ✅ Lightweight error propagation
+struct Error {
+    int code = 0;
+    std::string_view message;
+    
+    explicit operator bool() const { return code != 0; }
+    
+    static Error Success() { return {}; }
+    static Error Failure(int code, std::string_view msg) { 
+        return {code, msg}; 
+    }
+};
+
+// Usage pattern
+Error InitializeHook() {
+    if (!SetupWindowsHook()) {
+        return Error::Failure(1, "Hook setup failed");
+    }
+    return Error::Success();
+}
+
+// Propagation
+Error result = InitializeHook();
+if (result) {
+    std::cerr << "Error: " << result.message << "\n";
+    return result;
+}
+```
+
+### Performance-Oriented Types
+```cpp
+// ✅ Prefer fundamental types in hot paths
+using Timestamp = uint64_t;  // NOT std::chrono::time_point
+using KeyCode = uint8_t;     // NOT enum class for hot path
+using BufferIndex = size_t;  // NOT custom Index class
+
+// ✅ Pack structs for cache efficiency
+struct alignas(16) KeyEvent {  // 16-byte aligned
+    uint64_t timestamp;        // 8 bytes
+    uint8_t key_code;         // 1 byte  
+    uint8_t state;            // 1 byte
+    uint16_t padding;         // 2 bytes padding
+    uint32_t reserved;        // 4 bytes reserved
+};  // Total: 16 bytes, cache-friendly
+
+// ✅ Template specialization for performance
+template<typename T, size_t Size>
+class RingBuffer {
+    std::array<T, Size> data_;
+    alignas(64) std::atomic<size_t> write_idx_{0};
+    alignas(64) std::atomic<size_t> read_idx_{0};
+    
+public:
+    bool Push(const T& item) noexcept {
+        // Lock-free implementation
+        size_t write_pos = write_idx_.load(std::memory_order_acquire);
+        size_t next_write = (write_pos + 1) % Size;
+        
+        if (next_write == read_idx_.load(std::memory_order_acquire)) {
+            return false; // Full
+        }
+        
+        data_[write_pos] = item;
+        write_idx_.store(next_write, std::memory_order_release);
+        return true;
+    }
+};
+```
+
+## Naming Conventions
+
+### High-Performance Code
+```cpp
+// ✅ Clear, performance-oriented names
+class KeyboardHook {
+    std::array<KeyEvent, 1024> event_buffer_;
+    std::atomic<size_t> write_index_{0};
+    std::atomic<size_t> read_index_{0};
+    std::atomic<bool> shutdown_requested_{false};
+
+public:
+    bool PushKeyEvent(const KeyEvent& event) noexcept;
+    std::optional<KeyEvent> PopKeyEvent() noexcept;
+    void RequestShutdown() noexcept;
+    bool ShouldShutdown() const noexcept;
+};
+```
+
+## Critical Guidelines
+
+- Use `std::atomic` with explicit memory ordering
+- Prefer `std::array` over `std::vector` for fixed sizes
+- RAII for all Windows resources (handles, hooks)  
+- `constexpr` for compile-time constants
+- `noexcept` on performance-critical functions
+- Pack structs for cache efficiency
+- Profile and validate <10μs latency requirement
+
+## Code Organization
+
+### File Structure
+```
+include/
+├── component.h          // Interface declarations
+└── component_details.h  // Internal implementation details
+
+src/
+├── component.cpp        // Implementation
+└── main.cpp            // Application entry
+```
+
+### Header Guards
+```cpp
+#ifndef CS2_TELEMETRY_COMPONENT_H
+#define CS2_TELEMETRY_COMPONENT_H
+
+// Header content
+
+#endif // CS2_TELEMETRY_COMPONENT_H
+```
+
+### Include Order
+1. Related header file (e.g., `keyboard_hook.h` in `keyboard_hook.cpp`)
+2. Standard library headers (alphabetical)
+3. Third-party headers
+4. Project headers (alphabetical)
+
+```cpp
+#include "keyboard_hook.h"
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+
+#include "buffered_logger.h"
+#include "error.h"
+```
+
+## Naming Conventions
+
+### Classes/Structs
+- PascalCase: `KeyboardHook`, `TelemetryAnalyzer`
+- Suffix interfaces with base class name: `class Logger : public ILogger`
+
+### Functions/Methods
+- PascalCase: `Initialize()`, `ProcessEvent()`, `GetTimestamp()`
+- Boolean getters: `IsRunning()`, `HasEvents()`
+- Private members: `process_event_()`, `buffer_size_`
+
+### Variables
+- snake_case: `event_count`, `last_timestamp`
+- Member variables: `event_count_` (with trailing underscore)
+- Constants: `kMaxBufferSize`, `kHookLatencyMicroseconds`
+- Static constants: `constexpr size_t kRingBufferSize = 1024;`
+
+### Namespaces
+- Lowercase: `namespace telemetry`, `namespace detail`
+
+## Memory Management
+
+### RAII Always
+```cpp
+// GOOD: Automatic cleanup
+class Application {
+public:
+    Application() {
+        // Initialize resources
+    }
+    ~Application() {
+        // Cleanup resources
+    }
+};
+
+// Usage
+{
+    Application app; // Resources managed automatically
+} // Destructor called here
+```
+
+### Smart Pointers Only
+```cpp
+// GOOD: Ownership clear
+std::unique_ptr<HookManager> hook_manager_;
+
+// BAD: Manual memory management
+HookManager* hook_manager_ = nullptr;
+```
+
+## Error Handling
+
+### Custom Error Class
+```cpp
+class Error {
+public:
+    explicit operator bool() const { return code_ != 0; }
+    std::string to_string() const;
+private:
+    int code_;
+    std::string message_;
+};
+
+// Usage
+Error result = hook.Initialize();
+if (result) {
+    return result; // Propagate error
+}
+```
+
+### Optional Returns
+```cpp
+std::optional<KeyEvent> GetNextEvent() {
+    if (!has_events()) return std::nullopt;
+    return events_[read_index_];
+}
+```
+
+## Thread Safety
+
+### Atomic Operations
+```cpp
+std::atomic<bool> shutdown_requested_{false};
+std::atomic<size_t> write_index_{0};
+
+// Memory ordering for performance
+size_t idx = write_index_.fetch_add(1, std::memory_order_acq_rel);
+```
+
+### Lock-Free Data Structures
+```cpp
+template<typename T, size_t Size>
+class RingBuffer {
+    std::array<T, Size> data_;
+    std::atomic<size_t> write_idx_{0};
+    std::atomic<size_t> read_idx_{0};
+
+public:
+    bool Push(const T& item) {
+        size_t write_pos = write_idx_.load(std::memory_order_acquire);
+        size_t next_write = (write_pos + 1) % Size;
+
+        if (next_write == read_idx_.load(std::memory_order_acquire)) {
+            return false; // Buffer full
+        }
+
+        data_[write_pos] = item;
+        write_idx_.store(next_write, std::memory_order_release);
+        return true;
+    }
+};
+```
+
+## Performance Patterns
+
+### Hot Path Optimization
+```cpp
+// GOOD: Early exit for non-relevant keys
+void KeyboardHook::OnKeyEvent(uint8_t key_code) {
+    if (key_code < VK_A || key_code > VK_Z) return; // Early exit
+
+    // Only process WASD keys...
+}
+```
+
+### Cache-Friendly Code
+```cpp
+// GOOD: Fixed-size arrays, optimal memory layout
+struct alignas(64) KeyEvent { // Cache line aligned
+    uint64_t timestamp;
+    uint8_t key_code;
+    KeyState state;
+};
+
+std::array<KeyEvent, 1024> event_buffer_; // Fixed size, predictable access
+```
+
+### Compile-Time Computation
+```cpp
+// GOOD: constexpr for compile-time calculations
+constexpr size_t kMicrosecondsPerTick = 15625; // 15.625ms in microseconds
+
+template<size_t Ticks>
+constexpr size_t TicksToMicroseconds = Ticks * kMicrosecondsPerTick;
+```
+
+## Code Quality Checks
+
+- [ ] All warnings treated as errors (`-Werror`)
+- [ ] No memory leaks (RAII patterns)
+- [ ] Thread-safe design
+- [ ] Performance requirements met
+- [ ] Code compiles with `-O3 -march=native -flto`
+- [ ] No raw pointers in public interfaces
+- [ ] Comprehensive error handling
+- [ ] Unit tests for critical components
