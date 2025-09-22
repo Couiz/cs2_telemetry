@@ -50,25 +50,53 @@ A high-performance Windows application for real-time Counter-Strike 2 counterstr
 
 ### Command Line Options
 ```bash
-cs2_telemetry.exe           # Standard mode with console output
-cs2_telemetry.exe --headless # Silent mode for streaming/recording
+cs2_telemetry.exe                    # Standard mode with console output
+cs2_telemetry.exe --headless         # Silent mode for streaming/recording
+cs2_telemetry.exe --unix-timestamp   # Use Unix microsecond timestamps
+cs2_telemetry.exe --help             # Show all available options
+```
+
+### All Available Options
+```bash
+--headless, --quiet         Run without console output
+--log-dir <path>           Set log directory (default: current)
+--log-prefix <prefix>      Set log filename prefix (default: cs2_telemetry)
+--no-detailed-logging      Disable detailed key event logging
+--no-performance-stats     Disable performance statistics
+--unix-timestamp           Use Unix microsecond timestamps instead of ISO 8601
+--help, -h                 Show help message
 ```
 
 ## 📊 Sample Output
 
+### Default Format (ISO 8601)
 ```
 CS2 Counterstrafe Telemetry - High Performance Edition
-Format: YYYY-MM-DDTHH:MM:SS.ssssss KEY:STATE | ANALYSIS
+Format: [timestamp_iso] KEY:STATE | ANALYSIS
 =============================================
 
-2025-09-15T09:11:45.786123 D:PRESS
-2025-09-15T09:11:46.124456 W:PRESS
-2025-09-15T09:11:46.124789 D:RELEASE
-    -> GAP D->A: 12.456ms [EXCELLENT: 1-tick counterstrafe - optimal timing!]
-2025-09-15T09:11:46.139245 A:PRESS
-2025-09-15T09:11:46.421678 W:RELEASE
-2025-09-15T09:11:46.438901 S:PRESS
-    -> GAP W->S: 17.223ms [GOOD: 2-tick counterstrafe - decent timing]
+2025-09-22T18:19:58.859102 D:PRESS
+2025-09-22T18:19:59.052027 D:RELEASE
+    -> GAP D->A: 12456μs [EXCELLENT: 1-tick counterstrafe - optimal timing!]
+2025-09-22T18:19:59.064483 A:PRESS
+2025-09-22T18:19:59.421678 W:PRESS
+2025-09-22T18:19:59.438901 S:PRESS
+    -> GAP W->S: 17223μs [GOOD: 2-tick counterstrafe - decent timing]
+```
+
+### Unix Timestamp Format (--unix-timestamp)
+```
+CS2 Counterstrafe Telemetry - High Performance Edition
+Format: [unix_microseconds] KEY:STATE | ANALYSIS
+=============================================
+
+1758560218464557 D:PRESS
+1758560218644512 D:RELEASE
+    -> GAP D->A: 277983μs [WARNING: Slow reaction - momentum continues]
+1758560218922494 A:PRESS
+1758560219099552 A:RELEASE
+1758560219348556 W:PRESS
+    -> GAP W->S: 200038μs [WARNING: Slow reaction - momentum continues]
 
 =============================================
 SESSION SUMMARY

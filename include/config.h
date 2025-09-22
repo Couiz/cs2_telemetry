@@ -17,6 +17,12 @@ struct AppConfig {
     bool enable_detailed_logging = true;
     bool enable_performance_stats = true;
 
+    // Timestamp format configuration
+    bool use_unix_timestamp = false; // false = ISO 8601, true = Unix microseconds
+
+    // Analysis configuration
+    bool enable_ws_analysis = false; // true = enable gap/overlap detection for W/S keys
+
     // Validation
     bool validate() const {
         // For help command, we don't need to validate directory existence

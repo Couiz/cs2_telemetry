@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <mutex>
+#include <chrono>
 
 // ============================================================================
 // CONFIGURATION CONSTANTS - Centralized for maintainability
@@ -68,6 +69,13 @@ namespace TimingUtils {
         uint64_t freq = *freq_opt;
         // Convert to nanoseconds: (counter * NS_PER_SECOND) / frequency
         return (static_cast<uint64_t>(counter.QuadPart) * app_config::NS_PER_SECOND) / freq;
+    }
+
+    // Simple, fast Unix timestamp with nanosecond precision
+    inline uint64_t GetUnixTimestampNs() {
+        auto now = std::chrono::high_resolution_clock::now();
+        return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+            now.time_since_epoch()).count());
     }
 
     // Fallback timing function for when high-resolution fails

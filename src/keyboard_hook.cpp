@@ -94,8 +94,8 @@ LRESULT CALLBACK KeyboardHook::LowLevelKeyboardProc(INT code, WPARAM wparam, LPA
     }
 
     // Ultra-fast callback - must complete in <10μs - use nanosecond precision
-    auto timestamp_opt = TimingUtils::GetHighResolutionTimestamp();
-    uint64_t timestamp_ns = timestamp_opt.value_or(TimingUtils::GetFallbackTimestamp());
+    // Use Unix timestamp for proper wall-clock time
+    uint64_t timestamp_ns = TimingUtils::GetUnixTimestampNs();
     s_instance->m_key_callback(key, state, timestamp_ns);
 
     return CallNextHookEx(s_instance->m_hook_handle.get(), code, wparam, lparam);

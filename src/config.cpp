@@ -21,6 +21,12 @@ bool ConfigManager::load_from_args(int argc, char* argv[]) {
         else if (arg == "--no-performance-stats") {
             m_config.enable_performance_stats = false;
         }
+        else if (arg == "--unix-timestamp") {
+            m_config.use_unix_timestamp = true;
+        }
+        else if (arg == "--enable-ws-analysis") {
+            m_config.enable_ws_analysis = true;
+        }
         else if (arg == "--help" || arg == "-h") {
             std::cout << "CS2 Counterstrafe Telemetry - High Performance Edition\n";
             std::cout << "\nUsage: " << argv[0] << " [options]\n";
@@ -30,6 +36,8 @@ bool ConfigManager::load_from_args(int argc, char* argv[]) {
             std::cout << "  --log-prefix <prefix>   Set log filename prefix (default: cs2_telemetry)\n";
             std::cout << "  --no-detailed-logging   Disable detailed key event logging\n";
             std::cout << "  --no-performance-stats  Disable performance statistics\n";
+            std::cout << "  --unix-timestamp        Use Unix microsecond timestamps instead of ISO 8601\n";
+            std::cout << "  --enable-ws-analysis    Enable gap/overlap detection for W/S keys\n";
             std::cout << "  --help, -h              Show this help message\n";
             std::cout << "\nPress Ctrl+C to stop and view session summary\n";
             return false; // Don't continue execution when help is shown

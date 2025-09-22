@@ -1,5 +1,6 @@
 #include "telemetry_analyzer.h"
 #include "key_types.h"
+#include "config.h"
 #include <chrono>
 #include <cmath>
 
@@ -117,6 +118,14 @@ void TelemetryAnalyzer::ProcessKeyEvent(const KeyEvent& event) {
 void TelemetryAnalyzer::AnalyzeKeyPress(WASDKey key, uint64_t timestamp_ns) {
     auto opposite = GetOppositeKey(key);
     if (!opposite) return;
+
+    // Check if WS analysis is disabled and this is a W/S key pair
+    const auto& config = ConfigManager::get_instance().get_config();
+    if (!config.enable_ws_analysis &&
+        ((key == WASDKey::W && *opposite == WASDKey::S) ||
+         (key == WASDKey::S && *opposite == WASDKey::W))) {
+        return; // Skip analysis for W/S keys when disabled
+    }
 
     size_t opposite_idx = GetKeyIndex(*opposite);
     // Bounds check for safety

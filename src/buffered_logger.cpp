@@ -1,5 +1,6 @@
 #include "buffered_logger.h"
 #include "key_types.h"
+#include "config.h"
 #include <format>
 #include <chrono>
 #include <ctime>
@@ -15,8 +16,14 @@ BufferedLogger::BufferedLogger(bool headless)
     // Create timestamped log file with RAII management
     std::string filename = CreateTimestampedFilename();
     if (m_log_file.open(filename)) {
+        const auto& config = ConfigManager::get_instance().get_config();
+
         m_log_file << "CS2 Counterstrafe Telemetry - High Performance Edition\n";
-        m_log_file << "Format: [timestamp_iso] KEY:STATE | ANALYSIS\n";
+        if (config.use_unix_timestamp) {
+            m_log_file << "Format: [unix_microseconds] KEY:STATE | ANALYSIS\n";
+        } else {
+            m_log_file << "Format: [timestamp_iso] KEY:STATE | ANALYSIS\n";
+        }
         m_log_file << "=============================================\n\n";
         m_log_file.flush();
     } else if (!m_headless) {
@@ -195,23 +202,31 @@ std::string BufferedLogger::CreateTimestampedFilename() {
 }
 
 std::string BufferedLogger::FormatTimestamp(uint64_t timestamp_ns) const {
-    // Use centralized timing utilities for consistency
-    time_t time_val = NsToSeconds(timestamp_ns);
-    uint32_t milliseconds = NsToMillisecondComponent(timestamp_ns);
-    uint32_t microseconds = NsToMicrosecondComponent(timestamp_ns);
+    const auto& config = ConfigManager::get_instance().get_config();
 
-    // Thread-safe alternative to std::localtime
-    struct tm local_tm{};
+    if (config.use_unix_timestamp) {
+        // Unix timestamp in microseconds (simple numeric format)
+        uint64_t microseconds = timestamp_ns / 1000ULL;
+        return std::format("{}", microseconds);
+    } else {
+        // Use centralized timing utilities for consistency
+        time_t time_val = NsToSeconds(timestamp_ns);
+        uint32_t milliseconds = NsToMillisecondComponent(timestamp_ns);
+        uint32_t microseconds = NsToMicrosecondComponent(timestamp_ns);
+
+        // Thread-safe alternative to std::localtime
+        struct tm local_tm{};
 #ifdef _WIN32
-    localtime_s(&local_tm, &time_val);
+        localtime_s(&local_tm, &time_val);
 #else
-    localtime_r(&time_val, &local_tm);
+        localtime_r(&time_val, &local_tm);
 #endif
 
-    // Display with ISO 8601 format for better readability and tool compatibility
-    return std::format("{:04d}-{:02d}-{:02d}T{:02d}:{:02d}:{:02d}.{:06d}",
-        local_tm.tm_year + 1900, local_tm.tm_mon + 1, local_tm.tm_mday,
-        local_tm.tm_hour, local_tm.tm_min, local_tm.tm_sec, milliseconds * 1000 + microseconds);
+        // Display with ISO 8601 format for better readability and tool compatibility
+        return std::format("{:04d}-{:02d}-{:02d}T{:02d}:{:02d}:{:02d}.{:06d}",
+            local_tm.tm_year + 1900, local_tm.tm_mon + 1, local_tm.tm_mday,
+            local_tm.tm_hour, local_tm.tm_min, local_tm.tm_sec, milliseconds * 1000 + microseconds);
+    }
 }
 
 void BufferedLogger::QueueLogEntry(LogEntry::Type type, std::string data) {
